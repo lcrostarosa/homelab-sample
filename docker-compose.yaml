@@ -1,0 +1,430 @@
+services:
+  # =============================================================================
+  # Core Infrastructure
+  # =============================================================================
+
+  traefik:
+    image: traefik:v3.2
+    container_name: traefik
+    restart: unless-stopped
+    ports:
+      - "80:80"      # HTTP - local LAN access
+      - "8080:8080"  # Dashboard: http://<server-ip>:8080
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      - ./traefik/logs:/var/log/traefik
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - internal
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # =============================================================================
+  # Home Automation
+  # =============================================================================
+
+  hassio:
+    image: homeassistant/home-assistant:2025.12.0
+    container_name: hassio
+    network_mode: "host"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - type: bind
+        source: ./homeassistant-config
+        target: /config
+      - type: bind
+        source: /etc/localtime
+        target: /etc/localtime
+        read_only: true
+    restart: "unless-stopped"
+    # Uncomment if you have a Zigbee USB adapter:
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+
+  # =============================================================================
+  # Network Services
+  # =============================================================================
+
+  adguard:
+    image: adguard/adguardhome:latest
+    container_name: adguard
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: "unless-stopped"
+    network_mode: host
+    volumes:
+      - ./adguard/work:/opt/adguardhome/work
+      - ./adguard/conf:/opt/adguardhome/conf
+    # If not using host network mode, expose these ports:
+    # ports:
+    #   - "53:53/tcp"
+    #   - "53:53/udp"
+    #   - "3000:3000/tcp"  # Web UI
+
+  # =============================================================================
+  # Dashboard & Management
+  # =============================================================================
+
+  homarr:
+    container_name: homarr
+    image: ghcr.io/homarr-labs/homarr:latest
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./homarr/appdata:/appdata
+    ports:
+      - "7575:7575"  # LAN access: http://<server-ip>:7575
+    environment:
+      - SECRET_ENCRYPTION_KEY=${ENCRYPTION_KEY}
+    networks:
+      - internal
+
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    ports:
+      - "9000:9000"  # LAN access: http://<server-ip>:9000
+    networks:
+      - internal
+    restart: "unless-stopped"
+
+  # =============================================================================
+  # Monitoring Stack (Prometheus + Grafana)
+  # =============================================================================
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=30d'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"  # LAN access: http://<server-ip>:9090
+    networks:
+      - internal
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=http://localhost:3001
+    ports:
+      - "3001:3000"  # LAN access: http://<server-ip>:3001 (3000 used by AdGuard)
+    networks:
+      - internal
+    depends_on:
+      - prometheus
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    restart: unless-stopped
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    command:
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--path.rootfs=/rootfs'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    ports:
+      - "9100:9100"  # Metrics endpoint
+    networks:
+      - internal
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8081:8080"  # LAN access: http://<server-ip>:8081 (8080 used by Traefik)
+    networks:
+      - internal
+
+  # =============================================================================
+  # Nextcloud - Self-hosted Cloud Storage
+  # =============================================================================
+
+  nextcloud:
+    image: nextcloud:latest
+    container_name: nextcloud
+    restart: unless-stopped
+    volumes:
+      - nextcloud_data:/var/www/html
+      - ./nextcloud/config:/var/www/html/config
+      - ./nextcloud/custom_apps:/var/www/html/custom_apps
+      - ./nextcloud/data:/var/www/html/data
+    environment:
+      - MYSQL_HOST=nextcloud-db
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASSWORD:-nextcloud}
+      - NEXTCLOUD_ADMIN_USER=${NEXTCLOUD_ADMIN_USER:-admin}
+      - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD:-admin}
+      - NEXTCLOUD_TRUSTED_DOMAINS=${NEXTCLOUD_TRUSTED_DOMAINS:-localhost}
+      - REDIS_HOST=nextcloud-redis
+      - TZ=${TZ:-America/New_York}
+    ports:
+      - "8082:80"  # LAN access: http://<server-ip>:8082
+    networks:
+      - internal
+    depends_on:
+      - nextcloud-db
+      - nextcloud-redis
+
+  nextcloud-db:
+    image: mariadb:10.11
+    container_name: nextcloud-db
+    restart: unless-stopped
+    command: --transaction-isolation=READ-COMMITTED --log-bin=binlog --binlog-format=ROW
+    volumes:
+      - nextcloud_db:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${NEXTCLOUD_DB_ROOT_PASSWORD:-rootpassword}
+      - MYSQL_DATABASE=nextcloud
+      - MYSQL_USER=nextcloud
+      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASSWORD:-nextcloud}
+    networks:
+      - internal
+
+  nextcloud-redis:
+    image: redis:alpine
+    container_name: nextcloud-redis
+    restart: unless-stopped
+    volumes:
+      - nextcloud_redis:/data
+    networks:
+      - internal
+
+  # =============================================================================
+  # VPN (Optional)
+  # =============================================================================
+
+  # openvpn:
+  #   container_name: openvpn
+  #   image: openvpn/openvpn-as
+  #   network_mode: host
+  #   devices:
+  #     - /dev/net/tun
+  #   volumes:
+  #     - ./openvpn:/openvpn
+  #   restart: "unless-stopped"
+  #   cap_add:
+  #     - MKNOD
+  #     - NET_ADMIN
+
+  # =============================================================================
+  # Media Services (Optional)
+  # Uncomment to enable media server and *arr stack
+  # =============================================================================
+  #
+  # ⚠️  IMPORTANT LEGAL NOTICE:
+  # - Use ONLY for legal content (Linux ISOs, public domain, content you own)
+  # - VPN (Gluetun) is REQUIRED - never torrent without VPN protection
+  # - You are responsible for complying with copyright laws in your jurisdiction
+  # - The *arr stack is designed to organize media you legally own
+  #
+  # To enable: Uncomment the services below and configure VPN credentials in .env
+  # =============================================================================
+
+  # gluetun:
+  #   image: qmcgaw/gluetun
+  #   container_name: gluetun
+  #   hostname: gluetun
+  #   cap_add:
+  #     - NET_ADMIN
+  #   devices:
+  #     - /dev/net/tun:/dev/net/tun
+  #   ports:
+  #     - 6881:6881
+  #     - 6881:6881/udp
+  #     - 8085:8085   # qbittorrent
+  #     - 8989:8989   # Sonarr
+  #     - 9696:9696   # Prowlarr
+  #     - 7878:7878   # Radarr
+  #     - 8096:8096   # Jellyfin
+  #   environment:
+  #     - VPN_SERVICE_PROVIDER=nordvpn
+  #     - VPN_TYPE=openvpn
+  #     - OPENVPN_USER=${OPENVPN_USER}
+  #     - OPENVPN_PASSWORD=${OPENVPN_PASSWORD}
+  #     - SERVER_COUNTRIES=Netherlands
+  #     - TZ=${TZ:-America/New_York}
+  #     - UPDATER_PERIOD=24h
+  #   restart: unless-stopped
+
+  # jellyfin:
+  #   image: jellyfin/jellyfin
+  #   container_name: jellyfin
+  #   depends_on:
+  #     - gluetun
+  #   network_mode: "service:gluetun"
+  #   volumes:
+  #     - ./jellyfin/config:/config
+  #     - ./jellyfin/cache:/cache
+  #     - ./media/movies:/media/movies:ro
+  #     - ./media/tv:/media/tv:ro
+  #   restart: 'unless-stopped'
+
+  # qbittorrent:
+  #   image: lscr.io/linuxserver/qbittorrent
+  #   container_name: qbittorrent
+  #   network_mode: "service:gluetun"
+  #   environment:
+  #     - PUID=1000
+  #     - PGID=1000
+  #     - TZ=${TZ:-America/New_York}
+  #     - WEBUI_PORT=8085
+  #   volumes:
+  #     - ./arr-stack/qbittorrent:/config
+  #     - ./downloads:/downloads
+  #   depends_on:
+  #     - gluetun
+  #   restart: always
+
+  # radarr:
+  #   image: lscr.io/linuxserver/radarr:latest
+  #   container_name: radarr
+  #   network_mode: "service:gluetun"
+  #   depends_on:
+  #     - gluetun
+  #   environment:
+  #     - PUID=1000
+  #     - PGID=1000
+  #     - TZ=${TZ:-America/New_York}
+  #   volumes:
+  #     - ./arr-stack/radarr/config:/config
+  #     - ./media/movies:/movies
+  #     - ./downloads:/downloads
+  #   restart: unless-stopped
+
+  # sonarr:
+  #   image: lscr.io/linuxserver/sonarr:latest
+  #   container_name: sonarr
+  #   network_mode: "service:gluetun"
+  #   depends_on:
+  #     - gluetun
+  #   environment:
+  #     - PUID=1000
+  #     - PGID=1000
+  #     - TZ=${TZ:-America/New_York}
+  #   volumes:
+  #     - ./arr-stack/sonarr/config:/config
+  #     - ./media/tv:/tv
+  #     - ./downloads:/downloads
+  #   restart: unless-stopped
+
+  # prowlarr:
+  #   image: lscr.io/linuxserver/prowlarr:latest
+  #   container_name: prowlarr
+  #   network_mode: "service:gluetun"
+  #   depends_on:
+  #     - gluetun
+  #   environment:
+  #     - PUID=1000
+  #     - PGID=1000
+  #     - TZ=${TZ:-America/New_York}
+  #   volumes:
+  #     - ./arr-stack/prowlarr/config:/config
+  #   restart: unless-stopped
+
+  # =============================================================================
+  # Utility Services (Optional)
+  # =============================================================================
+
+  airConnect:
+    image: 1activegeek/airconnect
+    container_name: airConnect
+    network_mode: host
+    restart: "unless-stopped"
+
+  # homebridge:
+  #   image: oznu/homebridge:ubuntu
+  #   restart: always
+  #   network_mode: host
+  #   container_name: homebridge
+  #   volumes:
+  #     - type: bind
+  #       source: ./homebridge
+  #       target: /homebridge
+  #   environment:
+  #     - PGID=1000
+  #     - PUID=1000
+  #     - HOMEBRIDGE_CONFIG_UI=1
+  #     - HOMEBRIDGE_CONFIG_UI_PORT=8581
+  #     - TZ=${TZ:-America/New_York}
+
+  # mosquitto:
+  #   image: eclipse-mosquitto:2.0
+  #   container_name: mosquitto
+  #   volumes:
+  #     - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+  #     - ./mosquitto/data:/mosquitto/data
+  #     - ./mosquitto/log:/mosquitto/log
+  #   ports:
+  #     - "1883:1883"
+  #     - "9001:9001"
+  #   restart: "unless-stopped"
+  #   networks:
+  #     - internal
+
+# =============================================================================
+# Networks
+# =============================================================================
+
+networks:
+  internal:
+    name: internal
+    driver: bridge
+
+# =============================================================================
+# Volumes
+# =============================================================================
+
+volumes:
+  portainer_data:
+  prometheus_data:
+  grafana_data:
+  nextcloud_data:
+  nextcloud_db:
+  nextcloud_redis:
+
