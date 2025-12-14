@@ -1,0 +1,21 @@
+# Traefik Static Configuration
+# Local reverse proxy for Home Assistant and other services
+
+entryPoints:
+  web:
+    address: ":80"
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+api:
+  dashboard: true
+  insecure: true  # Dashboard accessible at http://<host>:8080
+
+log:
+  level: INFO
+
+accessLog: {}
+

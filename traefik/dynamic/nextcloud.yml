@@ -1,0 +1,41 @@
+# Dynamic Configuration - Nextcloud routing
+# Routes traffic to Nextcloud via Cloudflare Tunnel
+
+http:
+  routers:
+    nextcloud:
+      rule: "Host(`nextcloud.yourdomain.com`)"
+      service: nextcloud
+      entrypoints:
+        - web
+      middlewares:
+        - nextcloud-headers
+        - nextcloud-redirects
+      priority: 10
+
+  services:
+    nextcloud:
+      loadBalancer:
+        servers:
+          - url: "http://nextcloud:80"
+        passHostHeader: true
+
+  middlewares:
+    # Headers required for Nextcloud behind reverse proxy
+    nextcloud-headers:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
+        customResponseHeaders:
+          Strict-Transport-Security: "max-age=31536000; includeSubDomains"
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        forceSTSHeader: true
+
+    # Nextcloud CalDAV/CardDAV redirects
+    nextcloud-redirects:
+      redirectRegex:
+        permanent: true
+        regex: "https://(.*)/.well-known/(?:card|cal)dav"
+        replacement: "https://${1}/remote.php/dav"
+

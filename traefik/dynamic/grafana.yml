@@ -1,0 +1,30 @@
+# Dynamic Configuration - Grafana routing
+# Routes traffic to Grafana via Cloudflare Tunnel
+
+http:
+  routers:
+    grafana:
+      rule: "Host(`grafana.yourdomain.com`)"
+      service: grafana
+      entrypoints:
+        - web
+      middlewares:
+        - grafana-headers
+      priority: 10
+
+  services:
+    grafana:
+      loadBalancer:
+        servers:
+          - url: "http://grafana:3000"
+        passHostHeader: true
+
+  middlewares:
+    grafana-headers:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        forceSTSHeader: true
+

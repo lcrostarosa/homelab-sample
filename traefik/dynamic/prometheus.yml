@@ -1,0 +1,40 @@
+# Dynamic Configuration - Prometheus routing
+# Routes traffic to Prometheus via Cloudflare Tunnel
+# WARNING: Prometheus has no authentication by default - consider adding basic auth
+
+http:
+  routers:
+    prometheus:
+      rule: "Host(`prometheus.yourdomain.com`)"
+      service: prometheus
+      entrypoints:
+        - web
+      middlewares:
+        - prometheus-headers
+        # Uncomment to add basic auth (recommended for external access)
+        # - prometheus-auth
+      priority: 10
+
+  services:
+    prometheus:
+      loadBalancer:
+        servers:
+          - url: "http://prometheus:9090"
+        passHostHeader: true
+
+  middlewares:
+    prometheus-headers:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        forceSTSHeader: true
+
+    # Basic auth for Prometheus (uncomment router middleware to enable)
+    # Generate password: htpasswd -nb admin yourpassword
+    # prometheus-auth:
+    #   basicAuth:
+    #     users:
+    #       - "admin:$apr1$..."  # Replace with htpasswd output
+

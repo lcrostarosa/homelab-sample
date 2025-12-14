@@ -1,0 +1,37 @@
+# Dynamic Configuration - Home Assistant routing
+# Routes traffic to Home Assistant via Cloudflare Tunnel
+
+http:
+  routers:
+    # Home Assistant - catch all HTTP traffic
+    hassio:
+      rule: "PathPrefix(`/`)"
+      service: hassio
+      entrypoints:
+        - web
+      middlewares:
+        - hassio-headers
+      priority: 1
+
+  services:
+    hassio:
+      loadBalancer:
+        servers:
+          # Home Assistant runs in host network mode on port 8123
+          - url: "http://host.docker.internal:8123"
+        passHostHeader: true
+        responseForwarding:
+          flushInterval: "100ms"
+
+  middlewares:
+    # Headers required for Home Assistant behind Cloudflare Tunnel
+    hassio-headers:
+      headers:
+        # Forward the original protocol (HTTPS from Cloudflare)
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
+        # Security headers
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        forceSTSHeader: true
+
