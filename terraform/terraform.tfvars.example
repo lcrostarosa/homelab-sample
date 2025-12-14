@@ -1,0 +1,98 @@
+# Terraform Variables
+# Copy this file to terraform.tfvars and fill in your values
+# NEVER commit terraform.tfvars to version control!
+
+# =============================================================================
+# Required: Cloudflare Credentials
+# =============================================================================
+
+# Cloudflare API Token - CREATE THIS:
+# 1. Go to https://dash.cloudflare.com/profile/api-tokens
+# 2. Create Custom Token with:
+#    - Zone > DNS > Edit
+#    - Account > Cloudflare Tunnel > Edit
+#    - Account > Cloudflare Tunnel > Read
+cloudflare_api_token = "YOUR_API_TOKEN_HERE"
+
+# Account ID - Find it:
+# Go to https://dash.cloudflare.com/ → Account Home → Workers & Pages
+# The Account ID is in the URL or right sidebar
+cloudflare_account_id = "YOUR_ACCOUNT_ID_HERE"
+
+# Zone ID for your domain
+# Find at: https://dash.cloudflare.com/ → your-domain.com → Overview → right sidebar "Zone ID"
+cloudflare_zone_id = "YOUR_ZONE_ID_HERE"
+
+# =============================================================================
+# Domain Configuration
+# =============================================================================
+
+domain = "example.com"
+
+# =============================================================================
+# Tunnel Configuration
+# =============================================================================
+
+tunnel_name = "homelab-tunnel"
+
+# Tunnel secret (optional - Terraform will generate one if not provided)
+# If you have an existing tunnel, you can provide its secret here
+# tunnel_secret = "YOUR_BASE64_ENCODED_SECRET"
+
+# =============================================================================
+# Services to Expose
+# =============================================================================
+
+services = {
+  hassio = {
+    subdomain   = "hassio"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+}
+
+# =============================================================================
+# Additional Services (uncomment as needed)
+# All services route through Traefik which handles headers and routing
+# =============================================================================
+
+# additional_services = {
+#   # Cloud Storage
+#   nextcloud = {
+#     subdomain   = "nextcloud"
+#     service_url = "http://traefik:80"
+#     enabled     = true
+#   }
+#
+#   # Monitoring
+#   grafana = {
+#     subdomain   = "grafana"
+#     service_url = "http://traefik:80"
+#     enabled     = true
+#   }
+#   prometheus = {
+#     subdomain   = "prometheus"
+#     service_url = "http://traefik:80"
+#     enabled     = true
+#   }
+#
+#   # Network Management (Web UI only - DNS stays local)
+#   adguard = {
+#     subdomain   = "adguard"
+#     service_url = "http://traefik:80"
+#     enabled     = true
+#   }
+#
+#   # Dashboards
+#   homarr = {
+#     subdomain   = "dashboard"
+#     service_url = "http://traefik:80"
+#     enabled     = true
+#   }
+#   portainer = {
+#     subdomain   = "portainer"
+#     service_url = "http://traefik:80"
+#     enabled     = true
+#   }
+# }
+
