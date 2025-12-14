@@ -1,0 +1,51 @@
+# Prometheus Configuration
+# Scrape configs for collecting metrics from various sources
+
+global:
+  scrape_interval: 15s          # How often to scrape targets
+  evaluation_interval: 15s      # How often to evaluate rules
+  external_labels:
+    monitor: 'homelab'
+
+# Alerting configuration (optional - uncomment to enable Alertmanager)
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets:
+#           - alertmanager:9093
+
+# Rule files (optional - for alerting rules)
+# rule_files:
+#   - "alert_rules.yml"
+
+scrape_configs:
+  # Prometheus self-monitoring
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+    metrics_path: /metrics
+
+  # Node Exporter - System metrics (CPU, memory, disk, network)
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  # cAdvisor - Container metrics
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+  # Traefik metrics (if enabled in traefik.yml)
+  # Uncomment and configure traefik.yml to expose metrics
+  # - job_name: 'traefik'
+  #   static_configs:
+  #     - targets: ['traefik:8082']
+
+  # Home Assistant metrics (requires prometheus integration)
+  # See: https://www.home-assistant.io/integrations/prometheus/
+  # - job_name: 'homeassistant'
+  #   metrics_path: /api/prometheus
+  #   bearer_token: 'YOUR_LONG_LIVED_ACCESS_TOKEN'
+  #   static_configs:
+  #     - targets: ['host.docker.internal:8123']
+
