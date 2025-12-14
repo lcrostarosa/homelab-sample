@@ -1,0 +1,23 @@
+---
+# SSL Configuration (Optional)
+# Note: When using Cloudflare Tunnel, SSL is handled by Cloudflare
+# This playbook is for direct HTTPS access without the tunnel
+
+- name: Display SSL info
+  debug:
+    msg: |
+      SSL/HTTPS Configuration
+      
+      When using Cloudflare Tunnel (recommended):
+      - SSL is automatically handled by Cloudflare
+      - No additional configuration needed
+      - Traffic is encrypted end-to-end
+      
+      For direct HTTPS access (without Cloudflare):
+      1. Obtain SSL certificates (Let's Encrypt recommended)
+      2. Configure Traefik with HTTPS entrypoint
+      3. Update traefik.yml with certificate paths
+      
+      See the Traefik documentation for HTTPS configuration:
+      https://doc.traefik.io/traefik/https/overview/
+

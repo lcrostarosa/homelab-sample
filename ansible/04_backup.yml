@@ -1,0 +1,39 @@
+---
+# Backup Configuration
+# Creates a backup of the Home Assistant configuration before deploying changes
+
+- name: Create backup directory
+  file:
+    path: "/home/ubuntu/hassio-backups"
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: '0755'
+
+- name: Get current timestamp
+  set_fact:
+    backup_timestamp: "{{ ansible_date_time.iso8601_basic_short }}"
+
+- name: Create backup of Home Assistant config
+  archive:
+    path: /home/ubuntu/hassio-config/homeassistant-config
+    dest: "/home/ubuntu/hassio-backups/hassio-backup-{{ backup_timestamp }}.tar.gz"
+    format: gz
+    exclude_path:
+      - "*.db"
+      - "*.log"
+      - ".storage"
+  ignore_errors: yes
+
+- name: Clean up old backups (keep last 7)
+  shell: |
+    cd /home/ubuntu/hassio-backups
+    ls -t *.tar.gz 2>/dev/null | tail -n +8 | xargs -r rm --
+  ignore_errors: yes
+
+- name: Display backup info
+  debug:
+    msg: |
+      Backup created: /home/ubuntu/hassio-backups/hassio-backup-{{ backup_timestamp }}.tar.gz
+      Old backups cleaned up (keeping last 7)
+

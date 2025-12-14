@@ -1,0 +1,58 @@
+---
+# Traefik Reverse Proxy Configuration
+# Handles routing and SSL termination for services
+
+- name: Ensure Traefik directories exist on remote
+  file:
+    path: "/home/ubuntu/hassio-config/traefik/{{ item }}"
+    state: directory
+    owner: dockeruser
+    group: docker
+    mode: '0755'
+  become: yes
+  loop:
+    - ""
+    - dynamic
+    - letsencrypt
+    - logs
+
+- name: Copy Traefik static configuration
+  copy:
+    src: "../traefik/traefik.yml"
+    dest: "/home/ubuntu/hassio-config/traefik/traefik.yml"
+    owner: dockeruser
+    group: docker
+    mode: '0644'
+  become: yes
+
+- name: Copy Traefik dynamic configuration files
+  copy:
+    src: "../traefik/dynamic/"
+    dest: "/home/ubuntu/hassio-config/traefik/dynamic/"
+    owner: dockeruser
+    group: docker
+    mode: '0644'
+  become: yes
+
+- name: Create empty acme.json if it doesn't exist (Let's Encrypt storage)
+  file:
+    path: "/home/ubuntu/hassio-config/traefik/letsencrypt/acme.json"
+    state: touch
+    owner: dockeruser
+    group: docker
+    mode: '0600'
+  become: yes
+
+- name: Display Traefik setup complete message
+  debug:
+    msg: |
+      Traefik configuration deployed!
+      
+      Traefik will:
+      - Route traffic to Home Assistant and other services
+      - Add required X-Forwarded-Proto headers
+      - Provide a dashboard at http://<server-ip>:8080
+      
+      Current routes configured:
+      - / → Home Assistant (port 8123)
+

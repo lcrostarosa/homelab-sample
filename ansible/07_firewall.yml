@@ -1,0 +1,56 @@
+---
+# Firewall Configuration
+# Sets up UFW and iptables rules for required ports
+
+- name: Allow HTTP traffic through UFW
+  ufw:
+    rule: allow
+    port: "80"
+    proto: tcp
+
+- name: Allow HTTPS traffic through UFW
+  ufw:
+    rule: allow
+    port: "443"
+    proto: tcp
+
+- name: Allow SSH traffic through UFW
+  ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+
+# Add explicit iptables rules for HTTP/HTTPS
+# This is needed because some services may have custom iptables chains
+- name: Allow HTTP traffic in iptables (port 80)
+  iptables:
+    chain: INPUT
+    protocol: tcp
+    destination_port: "80"
+    jump: ACCEPT
+    action: insert
+    rule_num: "1"
+  become: yes
+
+- name: Allow HTTPS traffic in iptables (port 443)
+  iptables:
+    chain: INPUT
+    protocol: tcp
+    destination_port: "443"
+    jump: ACCEPT
+    action: insert
+    rule_num: "1"
+  become: yes
+
+- name: Save iptables rules
+  shell: |
+    iptables-save > /etc/iptables/rules.v4 || netfilter-persistent save
+  become: yes
+  ignore_errors: yes
+
+- name: Enable UFW
+  ufw:
+    state: enabled
+    policy: allow
+  ignore_errors: yes
+

@@ -1,0 +1,38 @@
+---
+# OS Configuration
+# Installs required packages and configures system settings
+
+- name: Update and upgrade apt packages
+  apt:
+    update_cache: yes
+    upgrade: yes
+
+- name: Install prerequisites
+  apt:
+    name:
+      - apt-transport-https
+      - software-properties-common
+      - ca-certificates
+      - curl
+      - rsync
+      - gnupg
+      - fuse
+      - git
+      - certbot
+    state: present
+
+# Optional: Install additional packages for external drive support
+# Uncomment if you have external drives to mount
+# - name: Install filesystem support packages
+#   apt:
+#     name:
+#       - exfatprogs
+#       - ntfs-3g
+#     state: present
+
+- name: Set permissions on home directory
+  file:
+    path: "/home/ubuntu/"
+    mode: "0750"
+    state: directory
+

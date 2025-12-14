@@ -1,0 +1,34 @@
+---
+# Cron Jobs Configuration
+# Sets up automated tasks for system maintenance
+
+# Optional: Daily system backup
+# Uncomment and customize the backup path as needed
+# - name: Create system snapshot cron job
+#   cron:
+#     name: "Daily system snapshot"
+#     minute: "0"
+#     hour: "2"
+#     job: "/usr/bin/tar -czf /mnt/backup/system-backup-$(date +%F).tar.gz /home/ubuntu/hassio-config --exclude='*.log' --exclude='*.db'"
+#     user: ubuntu
+
+# Optional: Daily system update
+# Be careful with automatic updates - they may cause unexpected restarts
+# - name: Create system update cron job
+#   cron:
+#     name: "Weekly system update"
+#     minute: "0"
+#     hour: "4"
+#     weekday: "0"  # Sunday
+#     job: "/usr/bin/apt update && /usr/bin/apt upgrade -y"
+#     user: root
+
+- name: Display cron info
+  debug:
+    msg: |
+      Cron jobs are optional. Uncomment the tasks in 02_cronjobs.yml to enable:
+      - Automated backups
+      - System updates
+      
+      Current crontab can be viewed with: crontab -l
+

@@ -1,0 +1,37 @@
+---
+# Mount Configuration
+# Sets up mount points for external drives (optional)
+# Uncomment and customize as needed
+
+# Example: Create mount points
+# - name: Create mount point directories
+#   file:
+#     path: "{{ item.mount_point }}"
+#     state: directory
+#     mode: '0755'
+#   loop: "{{ drives }}"
+#   when: drives is defined and drives | length > 0
+
+# Example: Mount drives using fstab
+# - name: Add mount entries to fstab
+#   mount:
+#     path: "{{ item.mount_point }}"
+#     src: "{{ item.device }}"
+#     fstype: "{{ item.fstype }}"
+#     opts: defaults,nofail
+#     state: mounted
+#   loop: "{{ drives }}"
+#   when: drives is defined and drives | length > 0
+
+- name: Display mount info
+  debug:
+    msg: |
+      Mount configuration is optional.
+      To enable external drive mounts:
+      1. Define drives in vars.yml
+      2. Uncomment the mount tasks in 05_mounts.yml
+      
+      Example vars.yml:
+      drives:
+        - { device: "/dev/sda1", mount_point: "/mnt/backup", fstype: "ext4" }
+

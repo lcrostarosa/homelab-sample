@@ -1,0 +1,16 @@
+[Unit]
+Description=Start Docker Compose services on boot
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/docker compose -f /home/ubuntu/hassio-config/docker-compose.yaml up -d
+ExecStop=/usr/bin/docker compose -f /home/ubuntu/hassio-config/docker-compose.yaml down
+Restart=on-failure
+RestartSec=10
+User=root
+
+[Install]
+WantedBy=multi-user.target
+

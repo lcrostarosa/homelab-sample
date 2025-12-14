@@ -1,0 +1,39 @@
+# Ansible Variables
+# Copy this file to vars.yml and fill in your values
+# NEVER commit vars.yml to version control!
+
+# =============================================================================
+# GitHub Token (for private repo access, if needed)
+# =============================================================================
+github_token: "YOUR_GITHUB_TOKEN_HERE"
+
+# =============================================================================
+# Cloudflare Tunnel Token
+# Get this from: terraform output -raw tunnel_token
+# =============================================================================
+cloudflare_tunnel_token: "YOUR_TUNNEL_TOKEN_HERE"
+
+# =============================================================================
+# Domains
+# List of domains you'll use for services
+# =============================================================================
+domains:
+  - "hassio.example.com"
+  - "vpn.example.com"
+
+# =============================================================================
+# External Drives (Optional)
+# Mount points for external storage
+# =============================================================================
+drives: []
+# Example:
+# drives:
+#   - { device: "/dev/sda1", mount_point: "/mnt/backup", fstype: "exfat" }
+#   - { device: "/dev/sda2", mount_point: "/mnt/media", fstype: "ext4" }
+
+# =============================================================================
+# User Credentials (Optional)
+# For operations requiring authentication
+# =============================================================================
+# remote_user_password: "your_password_here"
+

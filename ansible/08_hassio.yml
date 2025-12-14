@@ -1,0 +1,102 @@
+---
+# Home Assistant Deployment
+# Copies configuration files and sets up the Docker environment
+
+- name: Create hassio-config directory
+  file:
+    path: /home/ubuntu/hassio-config
+    state: directory
+    owner: dockeruser
+    group: docker
+    mode: '0755'
+
+- name: Copy docker-compose.yaml
+  copy:
+    src: ../docker-compose.yaml
+    dest: /home/ubuntu/hassio-config/docker-compose.yaml
+    owner: dockeruser
+    group: docker
+    mode: '0644'
+
+- name: Check if .env file exists locally
+  stat:
+    path: ../.env
+  delegate_to: localhost
+  register: env_file_local
+  become: no
+
+- name: Create .env file from sample if it doesn't exist
+  copy:
+    src: ../sample.env
+    dest: /home/ubuntu/hassio-config/.env
+    owner: dockeruser
+    group: docker
+    mode: '0644'
+  when: not env_file_local.stat.exists
+
+- name: Copy .env file if it exists
+  copy:
+    src: ../.env
+    dest: /home/ubuntu/hassio-config/.env
+    owner: dockeruser
+    group: docker
+    mode: '0644'
+  when: env_file_local.stat.exists
+
+- name: Set CLOUDFLARE_TUNNEL_TOKEN in .env
+  lineinfile:
+    path: /home/ubuntu/hassio-config/.env
+    regexp: '^CLOUDFLARE_TUNNEL_TOKEN='
+    line: 'CLOUDFLARE_TUNNEL_TOKEN={{ cloudflare_tunnel_token }}'
+    state: present
+  when: cloudflare_tunnel_token is defined
+
+- name: Create service configuration directories on remote
+  file:
+    path: "/home/ubuntu/hassio-config/{{ item }}"
+    state: directory
+    owner: dockeruser
+    group: docker
+    mode: '0755'
+  loop:
+    - homeassistant-config
+    - adguard/conf
+    - homarr/appdata
+    - traefik/dynamic
+    - traefik/logs
+
+- name: Copy Home Assistant configuration files
+  copy:
+    src: "{{ item }}"
+    dest: /home/ubuntu/hassio-config/homeassistant-config/
+    owner: dockeruser
+    group: docker
+  loop:
+    - ../homeassistant-config/configuration.yaml
+  ignore_errors: yes
+
+- name: Copy additional files
+  copy:
+    src: "{{ item }}"
+    dest: /home/ubuntu/hassio-config/
+    owner: dockeruser
+    group: docker
+    mode: '0644'
+  loop:
+    - ../README.md
+    - ../sample.env
+
+- name: Display deployment message
+  debug:
+    msg: |
+      Configuration files deployed!
+      
+      Excluded from copy (as per .gitignore):
+      - Database files (*.db)
+      - Log files (*.log)
+      - node_modules directories
+      - SSL certificates
+      - Backups
+      
+      Docker containers will create their own data directories on first run.
+

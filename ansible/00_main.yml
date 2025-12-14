@@ -1,0 +1,110 @@
+---
+# HOMELAB SERVER CONFIGURATION PLAYBOOK
+#
+# Usage:
+#   Full Setup:     ansible-playbook 00_main.yml -i inventory.ini
+#   Initial Setup:  ansible-playbook 00_main.yml -i inventory.ini --tags initial
+#   Deploy Only:    ansible-playbook 00_main.yml -i inventory.ini --tags deploy
+#   Pull Configs:   ansible-playbook 00_main.yml -i inventory.ini --tags pull
+#   Enable SSL:     ansible-playbook 00_main.yml -i inventory.ini --tags ssl
+#
+# See README.md for detailed documentation
+# See QUICK_REFERENCE.md for command cheat sheet
+#
+- name: HOMELAB SERVER CONFIG
+  hosts: all
+  vars_files:
+    - vars.yml
+  become: yes
+  handlers:
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+  tasks:
+    # OS Setup - includes users, packages, system configuration
+    - import_tasks: 01_os.yml
+      tags:
+        - setup
+        - initial
+        - os
+        - full
+
+    # Cronjobs Configuration
+    - import_tasks: 02_cronjobs.yml
+      tags:
+        - setup
+        - initial
+        - crons
+        - full
+
+    # Traefik Reverse Proxy Configuration
+    - import_tasks: 03_traefik.yml
+      tags:
+        - setup
+        - initial
+        - deploy
+        - traefik
+        - full
+
+    # Mount Configuration (Optional)
+    - import_tasks: 05_mounts.yml
+      tags:
+        - setup
+        - initial
+        - mounts
+        - full
+
+    # Docker Installation and Setup
+    - import_tasks: 06_docker.yml
+      tags:
+        - setup
+        - initial
+        - docker
+        - full
+
+    # Firewall Configuration
+    - import_tasks: 07_firewall.yml
+      tags:
+        - setup
+        - initial
+        - firewall
+        - full
+
+    # Backup Home Assistant configuration before deploying changes
+    # Can be skipped with: ansible-playbook ... -e skip_backup=true
+    - include_tasks: 04_backup.yml
+      when: not (skip_backup | default(false) | bool)
+      tags:
+        - deploy
+        - backup
+
+    # Deploy configuration files and setup containers
+    - import_tasks: 08_hassio.yml
+      tags:
+        - setup
+        - initial
+        - deploy
+        - hassio
+        - full
+
+    # Restart containers after deployment
+    - import_tasks: 10_restart_containers.yml
+      tags:
+        - deploy
+        - restart
+
+    # Pull configuration files from remote to local (backup/sync)
+    # Can also be run separately: ansible-playbook pull_configs.yml
+    - import_tasks: 11_pull_configs.yml
+      tags:
+        - pull
+        - backup
+        - never
+
+    # SSL Configuration (run after initial setup or separately)
+    # Can also be run separately: ansible-playbook 09_enable_ssl.yml
+    - import_tasks: 09_enable_ssl.yml
+      tags:
+        - ssl
+        - never
+

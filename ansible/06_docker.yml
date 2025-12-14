@@ -1,0 +1,92 @@
+---
+# Docker Installation and Configuration
+# Installs Docker Engine and Docker Compose
+
+- name: Add Docker GPG key
+  apt_key:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    state: present
+
+- name: Add Docker repository
+  become: yes
+  apt_repository:
+    repo: "deb [arch={{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+    state: present
+
+- name: Install Docker Engine
+  apt:
+    update_cache: yes
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+    state: present
+
+- name: Install Docker Compose
+  apt:
+    update_cache: yes
+    name:
+      - docker-compose-plugin
+
+- name: Create docker user
+  user:
+    name: dockeruser
+    groups: docker
+    append: yes
+    create_home: yes
+    home: /home/ubuntu/
+    shell: /bin/bash
+
+- name: Add dockeruser to the Docker group
+  user:
+    name: dockeruser
+    groups: docker
+    append: yes
+
+- name: Add ubuntu user to docker group
+  user:
+    name: ubuntu
+    groups: docker
+    append: yes
+
+- name: Verify Docker installation
+  command: docker --version
+  register: docker_version_output
+  changed_when: false
+
+- name: Show Docker version
+  debug:
+    msg: "{{ docker_version_output.stdout }}"
+
+- name: Verify Docker Compose installation
+  command: docker compose --version
+  register: docker_compose_version_output
+
+- name: Show Docker Compose version
+  debug:
+    msg: "{{ docker_compose_version_output.stdout }}"
+
+- name: Enable and start Docker service
+  systemd:
+    name: docker
+    enabled: yes
+    state: started
+
+- name: Create systemd service file for auto-start
+  copy:
+    src: ./startup-docker-cluster.service
+    dest: /etc/systemd/system/startup-docker-cluster.service
+  notify: Reload systemd
+
+- name: Enable and start the service
+  systemd:
+    name: startup-docker-cluster
+    enabled: yes
+    state: started
+
+- name: Display Docker info
+  debug:
+    msg: |
+      Docker is installed and configured.
+      Please log out and log back in for group changes to take effect.
+

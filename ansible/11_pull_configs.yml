@@ -1,0 +1,51 @@
+---
+# Pull Configuration Files from Remote
+# Useful for backing up configs or syncing changes made on the server
+
+- name: Ensure local directories exist
+  file:
+    path: "{{ item }}"
+    state: directory
+  delegate_to: localhost
+  become: no
+  loop:
+    - ../homeassistant-config
+  run_once: true
+
+- name: Pull Home Assistant configuration files from remote
+  fetch:
+    src: "/home/ubuntu/hassio-config/homeassistant-config/{{ item }}"
+    dest: "../homeassistant-config/{{ item }}"
+    flat: yes
+  loop:
+    - configuration.yaml
+    - automations.yaml
+    - scripts.yaml
+    - scenes.yaml
+  ignore_errors: yes
+
+- name: Pull docker-compose.yaml from remote
+  fetch:
+    src: /home/ubuntu/hassio-config/docker-compose.yaml
+    dest: ../docker-compose.yaml
+    flat: yes
+  ignore_errors: yes
+
+- name: Display pull completion message
+  debug:
+    msg: |
+      Configuration files pulled from remote server to local.
+      
+      Files pulled:
+      - Home Assistant configs (yaml files only)
+      - Docker Compose configuration
+      
+      Excluded (not pulled):
+      - Database files
+      - Log files
+      - .env file (contains secrets)
+      - SSL certificates
+      
+      NOTE: This is a one-way sync from remote → local.
+      Local files have been updated with server versions.
+
