@@ -1,0 +1,59 @@
+# Home Assistant Configuration
+# https://www.home-assistant.io/docs/configuration/
+
+# Loads default set of integrations. Do not remove.
+default_config:
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+# HTTP Configuration - Required for reverse proxy (Traefik/Cloudflare)
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    # Trust localhost
+    - 127.0.0.1
+    # Trust Docker bridge networks (Traefik/Cloudflared containers)
+    - 172.16.0.0/12
+    - 172.17.0.0/16
+    - 10.0.0.0/8
+    - 192.168.0.0/16
+
+# Text-to-speech
+tts:
+  - platform: google_translate
+
+# Include separate files for organization
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# =============================================================================
+# Optional: Uncomment sections below as needed
+# =============================================================================
+
+# Logger - for debugging
+# logger:
+#   default: info
+#   logs:
+#     homeassistant.core: debug
+
+# Recorder - customize database retention
+# recorder:
+#   purge_keep_days: 7
+#   commit_interval: 1
+
+# History - customize history display
+# history:
+#   exclude:
+#     domains:
+#       - automation
+#       - updater
+
+# Logbook - customize logbook entries
+# logbook:
+#   exclude:
+#     domains:
+#       - automation
+

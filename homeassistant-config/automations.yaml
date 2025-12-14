@@ -1,0 +1,19 @@
+# Home Assistant Automations
+# https://www.home-assistant.io/docs/automation/
+
+# Example automation (uncomment and customize):
+# - id: 'welcome_home'
+#   alias: Welcome Home
+#   description: Turn on lights when arriving home
+#   trigger:
+#     - platform: state
+#       entity_id: person.your_name
+#       to: home
+#   action:
+#     - service: light.turn_on
+#       target:
+#         area_id: living_room
+#   mode: single
+
+[]
+

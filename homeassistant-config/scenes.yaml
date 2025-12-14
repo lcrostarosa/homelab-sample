@@ -1,0 +1,14 @@
+# Home Assistant Scenes
+# https://www.home-assistant.io/docs/scene/
+
+# Example scene (uncomment and customize):
+# - id: 'relaxing_evening'
+#   name: Relaxing Evening
+#   entities:
+#     light.living_room:
+#       state: on
+#       brightness: 128
+#       color_temp: 400
+#     light.bedroom:
+#       state: off
+
