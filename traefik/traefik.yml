@@ -1,21 +1,108 @@
-# Traefik Static Configuration
-# Local reverse proxy for Home Assistant and other services
+# =============================================================================
+# Traefik Static Configuration - Security Hardened
+# =============================================================================
+#
+# SECURITY NOTES:
+# - Dashboard is disabled by default (set api.dashboard: false)
+# - insecure mode is disabled (requires basic auth to access API)
+# - Access logs enabled for security monitoring
+# - Security headers applied via dynamic config
+#
+# To access dashboard securely, use SSH tunnel:
+#   ssh -L 8080:localhost:8080 user@server
+# Then visit: http://localhost:8080/dashboard/
+# =============================================================================
 
+# =============================================================================
+# Entry Points
+# =============================================================================
 entryPoints:
+  # HTTP entrypoint - used by Cloudflare Tunnel
+  # SECURITY NOTE: TLS termination happens at Cloudflare, not Traefik
+  # All external traffic is HTTPS (Cloudflare) -> HTTP (Tunnel) -> Traefik
   web:
     address: ":80"
+    # SECURITY: Trusted IPs for forwarded headers (Cloudflare + Docker networks)
+    forwardedHeaders:
+      trustedIPs:
+        # Cloudflare IP ranges - https://www.cloudflare.com/ips/
+        - "173.245.48.0/20"
+        - "103.21.244.0/22"
+        - "103.22.200.0/22"
+        - "103.31.4.0/22"
+        - "141.101.64.0/18"
+        - "108.162.192.0/18"
+        - "190.93.240.0/20"
+        - "188.114.96.0/20"
+        - "197.234.240.0/22"
+        - "198.41.128.0/17"
+        - "162.158.0.0/15"
+        - "104.16.0.0/13"
+        - "104.24.0.0/14"
+        - "172.64.0.0/13"
+        - "131.0.72.0/22"
+        # Docker internal networks
+        - "172.16.0.0/12"
+        - "192.168.0.0/16"
+        - "10.0.0.0/8"
 
+# =============================================================================
+# API & Dashboard Configuration
+# =============================================================================
+api:
+  # SECURITY: Dashboard disabled by default
+  # Enable only for debugging via SSH tunnel
+  dashboard: false
+  
+  # SECURITY: NEVER set insecure: true in production
+  # This would expose the API without authentication
+  insecure: false
+  
+  # Enable API for programmatic access (if needed)
+  # Requires authentication when insecure: false
+  # debug: true
+
+# =============================================================================
+# Provider Configuration
+# =============================================================================
 providers:
+  # File provider for dynamic configuration
   file:
     directory: /etc/traefik/dynamic
     watch: true
 
-api:
-  dashboard: true
-  insecure: true  # Dashboard accessible at http://<host>:8080
-
+# =============================================================================
+# Logging Configuration
+# =============================================================================
 log:
   level: INFO
+  # SECURITY: Log to file for audit trail
+  filePath: "/var/log/traefik/traefik.log"
+  format: json
 
-accessLog: {}
+# Access logs - SECURITY: Essential for incident response
+accessLog:
+  filePath: "/var/log/traefik/access.log"
+  format: json
+  # SECURITY: Log headers for forensics (redact sensitive ones)
+  fields:
+    headers:
+      defaultMode: keep
+      names:
+        Authorization: redact
+        Cookie: redact
+        X-Forwarded-For: keep
+        X-Real-IP: keep
+        User-Agent: keep
 
+# =============================================================================
+# Global Security Settings
+# =============================================================================
+# SECURITY: Disable sending Traefik version in responses
+global:
+  sendAnonymousUsage: false
+
+# SECURITY: Health check endpoint (internal only)
+ping:
+  entryPoint: "web"
+  manualRouting: true

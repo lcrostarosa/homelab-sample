@@ -1,0 +1,55 @@
+# =============================================================================
+# Dynamic Configuration - Admin Services (Internal Only)
+# =============================================================================
+#
+# ⚠️  SECURITY WARNING: These services should NEVER be exposed publicly!
+#
+# This configuration is for internal routing only. These services are:
+# - Bound to localhost (127.0.0.1) in docker-compose.yaml
+# - Protected by private-only middleware (IP allowlist)
+# - Require SSH tunnel for access
+#
+# Access via SSH tunnel:
+#   ssh -L 7575:localhost:7575 -L 9000:localhost:9000 user@server
+#
+# =============================================================================
+
+http:
+  routers:
+    # =========================================================================
+    # Homarr Dashboard
+    # =========================================================================
+    homarr:
+      rule: "Host(`homarr.internal`)"
+      service: homarr
+      entrypoints:
+        - web
+      middlewares:
+        - admin-secure@file
+      priority: 10
+
+    # =========================================================================
+    # Portainer - Docker Management
+    # =========================================================================
+    portainer:
+      rule: "Host(`portainer.internal`)"
+      service: portainer
+      entrypoints:
+        - web
+      middlewares:
+        - admin-secure@file
+      priority: 10
+
+  services:
+    homarr:
+      loadBalancer:
+        servers:
+          - url: "http://homarr:7575"
+        passHostHeader: true
+
+    portainer:
+      loadBalancer:
+        servers:
+          - url: "http://portainer:9000"
+        passHostHeader: true
+

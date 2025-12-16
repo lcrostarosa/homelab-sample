@@ -1,0 +1,117 @@
+# =============================================================================
+# Traefik Security Middlewares
+# =============================================================================
+# Common security middlewares used across all services.
+# These implement defense-in-depth principles.
+#
+# SECURITY FEATURES:
+# - Secure headers (HSTS, XSS protection, content-type nosniff)
+# - Rate limiting to prevent brute force attacks
+# - IP allowlisting for admin services
+# - Basic authentication (for services without native auth)
+# =============================================================================
+
+http:
+  middlewares:
+    # =========================================================================
+    # Secure Headers - Apply to all external services
+    # =========================================================================
+    secure-headers:
+      headers:
+        # SECURITY: Prevent clickjacking
+        frameDeny: true
+        # SECURITY: XSS protection
+        browserXssFilter: true
+        # SECURITY: Prevent MIME type sniffing
+        contentTypeNosniff: true
+        # SECURITY: Control referrer information
+        referrerPolicy: "strict-origin-when-cross-origin"
+        # SECURITY: Content Security Policy (adjust per service if needed)
+        contentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+        # SECURITY: HSTS - Force HTTPS for 1 year
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        forceSTSHeader: true
+        # SECURITY: Hide server information
+        customResponseHeaders:
+          Server: ""
+          X-Powered-By: ""
+
+    # =========================================================================
+    # Rate Limiting - Prevent brute force and DDoS
+    # =========================================================================
+    rate-limit:
+      rateLimit:
+        # SECURITY: 100 requests per second average, burst up to 200
+        average: 100
+        burst: 200
+        # Track rate limits per source IP
+        sourceCriterion:
+          ipStrategy:
+            depth: 1
+
+    # SECURITY: Stricter rate limit for login/auth endpoints
+    rate-limit-auth:
+      rateLimit:
+        # 10 requests per minute for auth endpoints
+        average: 10
+        period: 1m
+        burst: 20
+        sourceCriterion:
+          ipStrategy:
+            depth: 1
+
+    # =========================================================================
+    # IP Allowlisting - Restrict to private networks
+    # =========================================================================
+    # SECURITY: Only allow access from local/private networks
+    private-only:
+      ipAllowList:
+        sourceRange:
+          - "127.0.0.1/32"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+          - "fd00::/8"
+        ipStrategy:
+          depth: 0
+
+    # =========================================================================
+    # Basic Authentication
+    # =========================================================================
+    # SECURITY: Basic auth for services without native authentication
+    # Generate passwords with: htpasswd -nb username password
+    # Or online: https://hostingcanada.org/htpasswd-generator/
+    #
+    # To use: Add users in the format "user:$apr1$hash"
+    # Example: htpasswd -nb admin strongpassword123
+    #
+    # basic-auth:
+    #   basicAuth:
+    #     users:
+    #       - "admin:$apr1$ruca84Hq$mbjdMZBAG.KWn7vfN/SNK/"
+    #     removeHeader: true
+    #     realm: "Homelab Admin"
+
+    # =========================================================================
+    # Chain: Standard external service security
+    # =========================================================================
+    # Use this for services exposed via Cloudflare Tunnel
+    external-secure:
+      chain:
+        middlewares:
+          - secure-headers
+          - rate-limit
+
+    # =========================================================================
+    # Chain: Admin services (internal only + auth)
+    # =========================================================================
+    # Use this for admin UIs that should never be public
+    admin-secure:
+      chain:
+        middlewares:
+          - private-only
+          - secure-headers
+          - rate-limit-auth
+

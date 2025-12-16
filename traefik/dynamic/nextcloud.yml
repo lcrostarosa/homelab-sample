@@ -1,5 +1,13 @@
+# =============================================================================
 # Dynamic Configuration - Nextcloud routing
-# Routes traffic to Nextcloud via Cloudflare Tunnel
+# =============================================================================
+#
+# SECURITY NOTES:
+# - Nextcloud has built-in authentication and 2FA support
+# - TRUSTED_PROXIES environment variable must include Traefik
+# - CalDAV/CardDAV redirects are required for proper functionality
+# - Consider enabling Cloudflare Access for additional security layer
+# =============================================================================
 
 http:
   routers:
@@ -9,6 +17,8 @@ http:
       entrypoints:
         - web
       middlewares:
+        # SECURITY: Apply security middlewares
+        - external-secure@file
         - nextcloud-headers
         - nextcloud-redirects
       priority: 10
@@ -27,15 +37,18 @@ http:
         customRequestHeaders:
           X-Forwarded-Proto: "https"
         customResponseHeaders:
-          Strict-Transport-Security: "max-age=31536000; includeSubDomains"
+          Strict-Transport-Security: "max-age=31536000; includeSubDomains; preload"
+          # SECURITY: Hide server info
+          Server: ""
+          X-Powered-By: ""
         stsSeconds: 31536000
         stsIncludeSubdomains: true
+        stsPreload: true
         forceSTSHeader: true
 
-    # Nextcloud CalDAV/CardDAV redirects
+    # Nextcloud CalDAV/CardDAV redirects (required for calendar/contacts sync)
     nextcloud-redirects:
       redirectRegex:
         permanent: true
         regex: "https://(.*)/.well-known/(?:card|cal)dav"
         replacement: "https://${1}/remote.php/dav"
-

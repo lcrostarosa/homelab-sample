@@ -1,5 +1,13 @@
+# =============================================================================
 # Dynamic Configuration - Grafana routing
-# Routes traffic to Grafana via Cloudflare Tunnel
+# =============================================================================
+#
+# SECURITY NOTES:
+# - Grafana has built-in authentication (configured via environment variables)
+# - Default credentials MUST be changed before exposing externally
+# - Cloudflare Access recommended for additional zero-trust layer
+# - Anonymous access is disabled by default
+# =============================================================================
 
 http:
   routers:
@@ -9,6 +17,8 @@ http:
       entrypoints:
         - web
       middlewares:
+        # SECURITY: Apply standard external security + rate limiting
+        - external-secure@file
         - grafana-headers
       priority: 10
 
@@ -27,4 +37,8 @@ http:
         stsSeconds: 31536000
         stsIncludeSubdomains: true
         forceSTSHeader: true
-
+        # SECURITY: Hide server info
+        customResponseHeaders:
+          Server: ""
+        # SECURITY: Grafana-specific CSP (allows inline scripts for dashboards)
+        contentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' ws: wss:;"

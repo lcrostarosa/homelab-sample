@@ -8,18 +8,6 @@ A complete Infrastructure-as-Code (IaC) setup for running Home Assistant and sup
 - Feel free to contribute any cool things you are adding
 - Nextcloud, grafana, is still a work in progress on my end
 
-### Media Stack & Torrenting Notice
-
-This repository includes an **optional** media automation stack (Sonarr, Radarr, Prowlarr, qBittorrent) that is **commented out by default**.
-
-**Important:**
-- **Use only for legal content** - Linux ISOs, public domain media, Creative Commons content, or media you own
-- **You are responsible** for complying with copyright laws in your jurisdiction
-- **VPN Use** - The Gluetun container routes all torrent traffic through a VPN. Never torrent without a VPN
-- **Piracy** - I cannot and will not help with acquiring copyrighted content
-
-The *arr stack is a powerful tool for **organizing media you legally own** or for downloading **legally free content**. Many people use it to manage their personal DVD/Blu-ray rips or public domain films
-
 ---
 
 ## 📑 Table of Contents
@@ -37,11 +25,11 @@ The *arr stack is a powerful tool for **organizing media you legally own** or fo
   - [Encryption Key](#3-encryption-key)
   - [Grafana Credentials](#4-grafana-credentials)
   - [Nextcloud Credentials](#5-nextcloud-credentials)
-  - [VPN Credentials (Optional)](#6-vpn-credentials-optional)
 - [Quick Start](#-quick-start)
 - [Project Structure](#-project-structure)
 - [Make Commands](#-make-commands)
-- [Security Notes](#-security-notes)
+- [Security](#-security)
+- [Production Parallels](#-production-parallels)
 - [Documentation](#-documentation)
 - [Adding More Services](#-adding-more-services)
 - [Troubleshooting](#-troubleshooting)
@@ -72,21 +60,21 @@ The *arr stack is a powerful tool for **organizing media you legally own** or fo
 | Service | Port | Purpose | External Access |
 |---------|------|---------|-----------------|
 | **Home Assistant** | 8123 | Smart home automation platform. Controls lights, sensors, switches, and automations. The brain of your smart home. | ✅ Via Cloudflare Tunnel |
-| **Traefik** | 80, 8080 | Reverse proxy and load balancer. Routes incoming traffic to the correct service and adds security headers. Dashboard on 8080. | Internal routing only |
+| **Traefik** | 80, 8080 | Reverse proxy and load balancer. Routes incoming traffic to the correct service and adds security headers. Dashboard on 8080 (localhost only). | Internal routing only |
 | **Cloudflared** | - | Cloudflare Tunnel connector. Creates a secure outbound connection to Cloudflare, enabling HTTPS access without opening ports on your router. | Outbound only |
 | **AdGuard Home** | 53, 3000 | Network-wide ad blocker and DNS server. Blocks ads, trackers, and malware at the DNS level for all devices on your network. | ✅ Web UI via Tunnel |
-| **Homarr** | 7575 | Beautiful dashboard for your homelab. Provides a single page to access all your services with customizable widgets. | Optional |
-| **Portainer** | 9000 | Docker management UI. View containers, logs, networks, and volumes through a web interface instead of CLI. | Optional |
+| **Homarr** | 7575 | Beautiful dashboard for your homelab. Provides a single page to access all your services with customizable widgets. | ⚠️ Localhost only |
+| **Portainer** | 9000 | Docker management UI. View containers, logs, networks, and volumes through a web interface instead of CLI. | ⚠️ Localhost only |
 | **AirConnect** | - | Chromecast/DLNA to AirPlay bridge. Allows Apple devices to stream audio to Chromecast or DLNA speakers via AirPlay. | ❌ Local only |
 
 ### Monitoring Stack (Prometheus + Grafana)
 
 | Service | Port | Purpose | External Access |
 |---------|------|---------|-----------------|
-| **Prometheus** | 9090 | Time-series database for metrics. Collects and stores metrics from all your services. Query with PromQL. | ✅ Via Tunnel (add auth!) |
-| **Grafana** | 3001 | Metrics visualization and dashboards. Beautiful graphs and alerts for your homelab. Pre-configured with Prometheus. | ✅ Via Tunnel |
-| **Node Exporter** | 9100 | System metrics collector. Exposes CPU, memory, disk, and network stats from the host machine to Prometheus. | ❌ Local only |
-| **cAdvisor** | 8081 | Container metrics collector. Monitors resource usage and performance of all Docker containers. | ❌ Local only |
+| **Prometheus** | 9090 | Time-series database for metrics. Collects and stores metrics from all your services. Query with PromQL. | ⚠️ Localhost only (no auth!) |
+| **Grafana** | 3001 | Metrics visualization and dashboards. Beautiful graphs and alerts for your homelab. Pre-configured with Prometheus. | ✅ Via Tunnel (has auth) |
+| **Node Exporter** | 9100 | System metrics collector. Exposes CPU, memory, disk, and network stats from the host machine to Prometheus. | ❌ Internal only |
+| **cAdvisor** | 8081 | Container metrics collector. Monitors resource usage and performance of all Docker containers. | ❌ Internal only |
 
 ### Cloud Storage (Nextcloud)
 
@@ -103,17 +91,6 @@ The *arr stack is a powerful tool for **organizing media you legally own** or fo
 | **OpenVPN** | 943, 1194 | VPN server for secure remote access to your home network when you're away. |
 | **Mosquitto** | 1883 | MQTT broker for IoT devices. Enables communication between smart home devices. |
 | **Homebridge** | 8581 | Exposes non-HomeKit devices to Apple Home app. |
-
-### Media Stack (⚠️ See [Legal Notice](#️-media-stack--torrenting-notice))
-
-| Service | Port | Purpose |
-|---------|------|---------|
-| **Gluetun** | - | **Required VPN client**. Routes all download traffic through your VPN provider. |
-| **Jellyfin** | 8096 | Media server. Stream your personal media library to any device. |
-| **Sonarr** | 8989 | TV show organizer. Manages and organizes your TV series library. |
-| **Radarr** | 7878 | Movie organizer. Manages and organizes your movie library. |
-| **Prowlarr** | 9696 | Indexer manager for Sonarr and Radarr. |
-| **qBittorrent** | 8085 | Torrent client. **All traffic routes through Gluetun VPN**. |
 
 ---
 
@@ -251,22 +228,11 @@ NEXTCLOUD_TRUSTED_DOMAINS=localhost,192.168.1.100,nextcloud.yourdomain.com
 
 > **Important**: Set `NEXTCLOUD_TRUSTED_DOMAINS` to include all hostnames/IPs you'll use to access Nextcloud.
 
-### 6. VPN Credentials (Optional)
-
-Only needed if you're using the Gluetun VPN container for the *arr stack.
-
-**Where to use them:**
-```bash
-# In .env
-OPENVPN_USER=your-vpn-username
-OPENVPN_PASSWORD=your-vpn-password
-```
-
 ### Summary: Files to Configure
 
 | File | Credentials Needed |
 |------|-------------------|
-| `.env` | `ENCRYPTION_KEY`, `CLOUDFLARE_TUNNEL_TOKEN`, `GRAFANA_PASSWORD`, `NEXTCLOUD_*`, VPN creds (optional) |
+| `.env` | `ENCRYPTION_KEY`, `CLOUDFLARE_TUNNEL_TOKEN`, `GRAFANA_PASSWORD`, `NEXTCLOUD_*` |
 | `terraform/terraform.tfvars` | `cloudflare_api_token`, `cloudflare_account_id`, `cloudflare_zone_id`, `domain` |
 | `ansible/vars.yml` | `cloudflare_tunnel_token` (copied from Terraform output) |
 | `ansible/inventory.ini` | Your server's IP address |
@@ -327,13 +293,12 @@ ansible-playbook 00_main.yml -i inventory.ini --tags initial
 | Service | URL |
 |---------|-----|
 | Home Assistant | `http://<server-ip>:8123` |
-| Traefik Dashboard | `http://<server-ip>:8080` |
-| Portainer | `http://<server-ip>:9000` |
-| Homarr | `http://<server-ip>:7575` |
+| Traefik Dashboard | `ssh -L 8080:localhost:8080 user@server` then `http://localhost:8080` |
+| Portainer | `ssh -L 9000:localhost:9000 user@server` then `http://localhost:9000` |
+| Homarr | `ssh -L 7575:localhost:7575 user@server` then `http://localhost:7575` |
 | AdGuard | `http://<server-ip>:3000` |
-| Grafana | `http://<server-ip>:3001` |
-| Prometheus | `http://<server-ip>:9090` |
-| cAdvisor | `http://<server-ip>:8081` |
+| Grafana | `ssh -L 3001:localhost:3001 user@server` then `http://localhost:3001` |
+| Prometheus | `ssh -L 9090:localhost:9090 user@server` then `http://localhost:9090` |
 | Nextcloud | `http://<server-ip>:8082` |
 
 **External Access (via Cloudflare Tunnel):**
@@ -345,7 +310,7 @@ Enable services in `terraform/terraform.tfvars` and run `make tf-apply`:
 | Home Assistant | `https://hassio.yourdomain.com` | ✅ Enabled by default |
 | Nextcloud | `https://nextcloud.yourdomain.com` | Uncomment in tfvars |
 | Grafana | `https://grafana.yourdomain.com` | Uncomment in tfvars |
-| Prometheus | `https://prometheus.yourdomain.com` | ⚠️ Add basic auth! |
+| Prometheus | `https://prometheus.yourdomain.com` | ⚠️ Has basic auth |
 | AdGuard | `https://adguard.yourdomain.com` | Web UI only (DNS stays local) |
 
 ---
@@ -364,10 +329,11 @@ Enable services in `terraform/terraform.tfvars` and run `make tf-apply`:
 ├── traefik/                    # Reverse proxy configuration
 │   ├── traefik.yml            # Static config
 │   └── dynamic/               # Dynamic routing rules
+│       ├── security.yml       # Security middlewares (NEW)
 │       ├── hassio.yml         # Home Assistant routing
 │       ├── nextcloud.yml      # Nextcloud routing
 │       ├── grafana.yml        # Grafana routing
-│       ├── prometheus.yml     # Prometheus routing
+│       ├── prometheus.yml     # Prometheus routing (with auth)
 │       └── adguard.yml        # AdGuard routing
 ├── prometheus/                 # Prometheus monitoring
 │   └── prometheus.yml         # Scrape configs
@@ -380,6 +346,7 @@ Enable services in `terraform/terraform.tfvars` and run `make tf-apply`:
 │   └── configuration.yaml
 ├── docker-compose.yaml         # Service definitions
 ├── Makefile                    # Convenient command shortcuts
+├── SECURITY.md                 # Security documentation (NEW)
 └── sample.env                  # Environment template
 ```
 
@@ -411,18 +378,132 @@ make ssh               # SSH to server
 
 ---
 
-## 🔐 Security Notes
+## 🔐 Security
 
-- **Never commit sensitive files** - `.env`, `terraform.tfvars`, `vars.yml` are gitignored
-- **Use strong encryption keys** - Generate random values for `ENCRYPTION_KEY`
-- **Cloudflare Tunnel** - No ports need to be opened on your router
-- **Trusted proxies** - Home Assistant is configured to trust only Docker networks
-- **Prometheus** - Has no authentication by default. Add basic auth before exposing externally (see `traefik/dynamic/prometheus.yml`)
+> **Full documentation:** See [SECURITY.md](SECURITY.md) for threat model, network architecture, and detailed security controls.
+
+### Quick Security Overview
+
+This homelab implements **production-grade security practices**:
+
+| Control | Implementation |
+|---------|----------------|
+| **Docker Socket Protection** | Proxy with read-only, filtered access |
+| **Network Segmentation** | Three networks: edge, app, internal |
+| **Container Hardening** | `cap_drop: ALL`, `read_only`, `no-new-privileges` |
+| **Admin UI Protection** | Bound to localhost, SSH tunnel required |
+| **Rate Limiting** | Applied to all external endpoints |
+| **Security Headers** | HSTS, XSS protection, CSP |
+| **Secrets Management** | Environment files, git-ignored |
+| **Pinned Images** | All images use specific versions (no `:latest`) |
+
+### Services Never to Expose Publicly
+
+⚠️ **These services should NEVER be accessible from the internet:**
+
+| Service | Reason |
+|---------|--------|
+| Prometheus | No authentication by default |
+| Portainer | Full Docker control |
+| Traefik Dashboard | Infrastructure information |
+| Node Exporter | System metrics |
+| cAdvisor | Container metrics |
+| Databases (MariaDB, Redis) | Data access |
+
+**To access these services securely, use SSH port forwarding:**
+
+```bash
+# Access multiple admin services at once
+ssh -L 9090:localhost:9090 \
+    -L 9000:localhost:9000 \
+    -L 8080:localhost:8080 \
+    user@your-server
+```
+
+### Recommended: Enable Cloudflare Access
+
+For production use, enable [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) to add identity-based authentication (Google, GitHub, etc.) in front of all exposed services. This provides:
+
+- Zero-trust authentication
+- Multi-factor authentication
+- Session management
+- Audit logging
+
+---
+
+## 🏢 Production Parallels
+
+This homelab isn't just a toy—it mirrors real-world platform engineering practices. Here's how these patterns translate to enterprise infrastructure:
+
+### Least Privilege
+
+| Homelab | Production |
+|---------|------------|
+| `cap_drop: ALL` + specific `cap_add` | AWS IAM least privilege policies |
+| docker-socket-proxy (read-only) | Service accounts with minimal permissions |
+| Non-root containers (`user: 65534`) | Rootless containers in Kubernetes |
+| `no-new-privileges: true` | PodSecurityPolicies / SecurityContextConstraints |
+
+### Infrastructure as Code (IaC)
+
+| Homelab | Production |
+|---------|------------|
+| Terraform for Cloudflare | Terraform for AWS/GCP/Azure |
+| Ansible playbooks | Ansible Tower / AWX |
+| docker-compose.yaml | Kubernetes manifests / Helm charts |
+| Git-ignored secrets in `.env` | HashiCorp Vault, AWS Secrets Manager |
+
+### Zero Trust Networking
+
+| Homelab | Production |
+|---------|------------|
+| Cloudflare Tunnel (no open ports) | Service mesh (Istio, Linkerd) |
+| Network segmentation (edge/app/internal) | VPC subnets, security groups |
+| SSH tunnels for admin access | Bastion hosts, VPN, AWS SSM |
+| Cloudflare Access | Identity-aware proxy (IAP), Okta |
+
+### Defense in Depth
+
+| Homelab | Production |
+|---------|------------|
+| Multiple auth layers (Cloudflare + app) | WAF + API Gateway + app auth |
+| Rate limiting middleware | AWS WAF rate limiting, API throttling |
+| Security headers (HSTS, CSP) | Same, plus additional WAF rules |
+| Separate networks per tier | VPC peering, Transit Gateway |
+
+### Observability
+
+| Homelab | Production |
+|---------|------------|
+| Prometheus + Grafana | Datadog, New Relic, or self-hosted |
+| Traefik access logs | ELK stack, Splunk |
+| Container metrics (cAdvisor) | Container Insights, Prometheus Operator |
+| Structured JSON logging | Same, with correlation IDs |
+
+### Supply Chain Security
+
+| Homelab | Production |
+|---------|------------|
+| Pinned image versions | Image signing (Cosign, Notary) |
+| No `:latest` tags | Immutable tags, digest pinning |
+| Official images only | Private registry, vulnerability scanning |
+
+### Key Takeaways for Your Resume
+
+If you've deployed and understand this homelab, you can speak to:
+
+1. **Container security** - Runtime hardening, capability management, privilege restrictions
+2. **Network architecture** - Segmentation, zero-trust principles, reverse proxy patterns
+3. **Infrastructure as Code** - Terraform, Ansible, declarative configuration
+4. **Secrets management** - Environment isolation, rotation strategies
+5. **Observability** - Metrics collection, visualization, log aggregation
+6. **Incident response** - Log locations, audit trails, recovery procedures
 
 ---
 
 ## 📖 Documentation
 
+- [SECURITY.md](SECURITY.md) - Full security documentation and threat model
 - [Terraform README](terraform/README.md) - Cloudflare tunnel setup details
 - [Ansible README](ansible/README.md) - Full playbook documentation
 - [Quick Reference](ansible/QUICK_REFERENCE.md) - Command cheat sheet
@@ -439,7 +520,7 @@ The following services already have Traefik routes configured in `traefik/dynami
 |---------|---------------|--------------------------|
 | Nextcloud | `nextcloud.yml` | ✅ Ready |
 | Grafana | `grafana.yml` | ✅ Ready |
-| Prometheus | `prometheus.yml` | ⚠️ Add basic auth first! |
+| Prometheus | `prometheus.yml` | ⚠️ Basic auth required |
 | AdGuard | `adguard.yml` | ✅ Ready (Web UI only) |
 
 To enable external access, uncomment the service in `terraform/terraform.tfvars` and run:
@@ -454,13 +535,20 @@ make deploy
 
 ```yaml
   myservice:
-    image: myservice/image:latest
+    image: myservice/image:1.0.0  # Always pin version!
     container_name: myservice
     restart: unless-stopped
+    # Security hardening
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Bind to localhost for admin services
     ports:
-      - "8000:8000"  # Local access only
+      - "127.0.0.1:8000:8000"
     networks:
-      - internal
+      - app  # or internal for backend services
 ```
 
 #### 2. Add Traefik Route (for external access)
@@ -475,6 +563,8 @@ http:
       service: myservice
       entrypoints:
         - web
+      middlewares:
+        - external-secure@file  # Apply security middlewares
       priority: 10
 
   services:
@@ -529,6 +619,23 @@ docker compose logs -f   # View logs
 docker compose config    # Validate compose file
 ```
 
+### Permission denied errors
+
+If you see permission errors after hardening:
+1. Check the container's required user/group
+2. Verify volume ownership matches container user
+3. Some containers need specific capabilities - check logs
+
+### Accessing admin services
+
+Admin services (Prometheus, Portainer, etc.) are bound to localhost. Use SSH tunnels:
+
+```bash
+# Example: Access Prometheus
+ssh -L 9090:localhost:9090 user@your-server
+# Then open http://localhost:9090 in your browser
+```
+
 ---
 
 ## 🤝 Contributing
@@ -537,6 +644,8 @@ docker compose config    # Validate compose file
 2. Create a feature branch
 3. Make your changes
 4. Submit a pull request
+
+Security issues should be reported privately - see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -553,3 +662,4 @@ MIT License - See [LICENSE](LICENSE) for details.
 - [Cloudflare](https://cloudflare.com/)
 - [Ansible](https://www.ansible.com/)
 - [Terraform](https://www.terraform.io/)
+- [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) - For secure Docker socket access

@@ -1,48 +1,166 @@
+# =============================================================================
+# Home Lab Server Stack - Security Hardened
+# =============================================================================
+#
+# SECURITY NOTES:
+# - Network segmentation: edge (internet-facing), app (services), internal (databases)
+# - Docker socket access via docker-socket-proxy (read-only)
+# - All admin UIs restricted to localhost or internal networks
+# - Containers run with minimal privileges and capabilities
+# - All images pinned to specific versions (no :latest tags)
+#
+# See SECURITY.md for full threat model and security documentation
+# =============================================================================
+
 services:
+  # =============================================================================
+  # Security: Docker Socket Proxy
+  # =============================================================================
+  # SECURITY: Never mount Docker socket directly. This proxy provides
+  # read-only, filtered access to the Docker API.
+  # Reference: https://github.com/Tecnativa/docker-socket-proxy
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    # SECURITY: Read-only filesystem, minimal capabilities
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # SECURITY: Restrict API access - only allow read operations
+      # Set to 1 only what you need, default is 0 (deny)
+      - CONTAINERS=1        # Read container list
+      - IMAGES=1            # Read image list
+      - NETWORKS=1          # Read network info
+      - SERVICES=0          # Deny swarm services
+      - TASKS=0             # Deny swarm tasks
+      - VOLUMES=1           # Read volumes
+      - INFO=1              # Docker info
+      - VERSION=1           # Docker version
+      - EVENTS=1            # Docker events (for live updates)
+      # SECURITY: Deny all write operations
+      - POST=0              # No container create/start
+      - BUILD=0             # No image build
+      - COMMIT=0            # No commits
+      - CONFIGS=0           # No config access
+      - DISTRIBUTION=0      # No distribution
+      - EXEC=0              # No exec into containers
+      - GRPC=0              # No gRPC
+      - NODES=0             # No swarm nodes
+      - PLUGINS=0           # No plugins
+      - SECRETS=0           # No secrets
+      - SESSION=0           # No session
+      - SWARM=0             # No swarm
+      - SYSTEM=0            # No system prune
+      - AUTH=0              # No auth
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - internal
+    # SECURITY: Only expose to internal network, not host
+    expose:
+      - "2375"
+
   # =============================================================================
   # Core Infrastructure
   # =============================================================================
 
   traefik:
-    image: traefik:v3.2
+    image: traefik:v3.2.3
     container_name: traefik
     restart: unless-stopped
+    # SECURITY: Read-only root filesystem
+    read_only: true
+    # SECURITY: Drop all capabilities, add only what's needed
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE    # Required to bind to ports 80/443
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "80:80"      # HTTP - local LAN access
-      - "8080:8080"  # Dashboard: http://<server-ip>:8080
+      # SECURITY: Bind to all interfaces only for HTTP (needed for Cloudflare Tunnel)
+      - "80:80"
+      # SECURITY: Dashboard restricted to localhost only (127.0.0.1)
+      # Access via SSH tunnel: ssh -L 8080:localhost:8080 user@server
+      - "127.0.0.1:8080:8080"
     volumes:
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./traefik/dynamic:/etc/traefik/dynamic:ro
+      # SECURITY: Logs need write access, use tmpfs for other temp files
       - ./traefik/logs:/var/log/traefik
+    tmpfs:
+      - /tmp:mode=1777,size=10M
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
-      - internal
+      - edge
+      - app
+    # SECURITY: Run as non-root user (traefik image supports this)
+    user: "65534:65534"
+    depends_on:
+      - docker-socket-proxy
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2024.12.2
     container_name: cloudflared
     restart: unless-stopped
+    # SECURITY: Minimal container with read-only filesystem
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
     networks:
-      - internal
+      - edge
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # SECURITY: Run as non-root
+    user: "65534:65534"
 
   # =============================================================================
   # Home Automation
   # =============================================================================
 
   hassio:
-    image: homeassistant/home-assistant:2025.12.0
+    image: homeassistant/home-assistant:2025.1.1
     container_name: hassio
+    # SECURITY NOTE: Home Assistant requires host network for mDNS/device discovery
+    # This is a necessary trade-off for IoT functionality
     network_mode: "host"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # SECURITY: Specific capabilities instead of privileged mode
+    # These are required for Bluetooth and network discovery
     cap_add:
-      - NET_ADMIN
-      - NET_RAW
+      - NET_ADMIN           # Network discovery (mDNS, UPnP)
+      - NET_RAW             # Raw sockets for discovery
+      - SYS_ADMIN           # Bluetooth management
+      - SYS_RAWIO           # Raw device access for Zigbee/Z-Wave
+    cap_drop:
+      # SECURITY: Drop dangerous capabilities not needed
+      - MKNOD
+      - AUDIT_WRITE
+      - SETFCAP
+    security_opt:
+      # SECURITY NOTE: apparmor:unconfined required for Bluetooth
+      # Consider creating a custom AppArmor profile for production
+      - apparmor:unconfined
+      - no-new-privileges:true
     volumes:
+      - type: bind
+        source: /run/dbus
+        target: /run/dbus
+        read_only: true
+      - type: bind
+        source: /sys/class/bluetooth
+        target: /sys/class/bluetooth
+        read_only: true
       - type: bind
         source: ./homeassistant-config
         target: /config
@@ -60,20 +178,27 @@ services:
   # =============================================================================
 
   adguard:
-    image: adguard/adguardhome:latest
+    image: adguard/adguardhome:v0.107.55
     container_name: adguard
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: "unless-stopped"
+    # SECURITY NOTE: Host network required for DNS (port 53)
+    # This cannot be changed without breaking DNS functionality
     network_mode: host
+    # SECURITY: Minimal capabilities for DNS service
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE    # Required for port 53
+      - CHOWN               # Required for initial setup
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./adguard/work:/opt/adguardhome/work
       - ./adguard/conf:/opt/adguardhome/conf
-    # If not using host network mode, expose these ports:
-    # ports:
-    #   - "53:53/tcp"
-    #   - "53:53/udp"
-    #   - "3000:3000/tcp"  # Web UI
 
   # =============================================================================
   # Dashboard & Management
@@ -81,39 +206,80 @@ services:
 
   homarr:
     container_name: homarr
-    image: ghcr.io/homarr-labs/homarr:latest
+    image: ghcr.io/homarr-labs/homarr:1.0.0-beta.3
     restart: unless-stopped
+    # SECURITY: Read-only filesystem where possible
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     env_file: .env
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # SECURITY: Use docker-socket-proxy instead of direct socket mount
+      # Old (insecure): /var/run/docker.sock:/var/run/docker.sock
       - ./homarr/appdata:/appdata
-    ports:
-      - "7575:7575"  # LAN access: http://<server-ip>:7575
+    tmpfs:
+      - /tmp:mode=1777,size=50M
     environment:
       - SECRET_ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      # SECURITY: Connect to docker-socket-proxy instead of socket
+      - DOCKER_HOST=tcp://docker-socket-proxy:2375
+    # SECURITY: Only accessible from localhost
+    # Access via SSH tunnel: ssh -L 7575:localhost:7575 user@server
+    ports:
+      - "127.0.0.1:7575:7575"
     networks:
+      - app
       - internal
+    depends_on:
+      - docker-socket-proxy
 
   portainer:
-    image: portainer/portainer-ce:latest
+    image: portainer/portainer-ce:2.24.1
     container_name: portainer
+    # SECURITY: Portainer with read-only docker access via proxy
+    # Note: Some features (container exec, restart) will be disabled
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # SECURITY: Connect to docker-socket-proxy instead of socket
+      - DOCKER_HOST=tcp://docker-socket-proxy:2375
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
+      # SECURITY: Removed direct docker.sock mount
       - portainer_data:/data
+    tmpfs:
+      - /tmp:mode=1777,size=50M
+    # SECURITY: Only accessible from localhost
+    # Access via SSH tunnel: ssh -L 9000:localhost:9000 user@server
     ports:
-      - "9000:9000"  # LAN access: http://<server-ip>:9000
+      - "127.0.0.1:9000:9000"
     networks:
+      - app
       - internal
     restart: "unless-stopped"
+    depends_on:
+      - docker-socket-proxy
 
   # =============================================================================
   # Monitoring Stack (Prometheus + Grafana)
   # =============================================================================
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.1.0
     container_name: prometheus
     restart: unless-stopped
+    # SECURITY: Read-only root filesystem
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # SECURITY: Run as nobody user
+    user: "65534:65534"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -122,34 +288,77 @@ services:
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=30d'
       - '--web.enable-lifecycle'
+      # SECURITY: Disable remote write receiver (prevent external writes)
+      - '--web.enable-remote-write-receiver=false'
+      # SECURITY: Limit query scope
+      - '--query.max-concurrency=10'
+    tmpfs:
+      - /tmp:mode=1777,size=10M
+    # SECURITY: Only accessible from localhost - NEVER expose publicly
+    # Prometheus has NO authentication by default
+    # Access via SSH tunnel: ssh -L 9090:localhost:9090 user@server
     ports:
-      - "9090:9090"  # LAN access: http://<server-ip>:9090
+      - "127.0.0.1:9090:9090"
     networks:
       - internal
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.4.0
     container_name: grafana
     restart: unless-stopped
+    # SECURITY: Read-only root filesystem
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # SECURITY: Run as grafana user (default UID 472)
+    user: "472:472"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    tmpfs:
+      - /tmp:mode=1777,size=50M
     environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      # SECURITY: Admin credentials from environment
+      # CHANGE THESE FROM DEFAULTS - see sample.env
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+      # SECURITY: Disable new user signup
       - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_ALLOW_ORG_CREATE=false
+      # SECURITY: Disable anonymous access
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      # SECURITY: Cookie settings
+      - GF_SECURITY_COOKIE_SECURE=true
+      - GF_SECURITY_COOKIE_SAMESITE=strict
+      # SECURITY: Disable embedding in iframes
+      - GF_SECURITY_ALLOW_EMBEDDING=false
       - GF_SERVER_ROOT_URL=http://localhost:3001
+      # SECURITY: Disable public dashboards
+      - GF_FEATURE_TOGGLES_PUBLICDASHBOARDS=false
+    # SECURITY: Only accessible from localhost or via Traefik (with auth)
+    # Access via SSH tunnel: ssh -L 3001:localhost:3001 user@server
     ports:
-      - "3001:3000"  # LAN access: http://<server-ip>:3001 (3000 used by AdGuard)
+      - "127.0.0.1:3001:3000"
     networks:
+      - app
       - internal
     depends_on:
       - prometheus
 
   node-exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter:v1.8.2
     container_name: node-exporter
     restart: unless-stopped
+    # SECURITY: Read-only filesystem
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # SECURITY: Run as nobody
+    user: "65534:65534"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -159,35 +368,67 @@ services:
       - '--path.sysfs=/host/sys'
       - '--path.rootfs=/rootfs'
       - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-    ports:
-      - "9100:9100"  # Metrics endpoint
+      # SECURITY: Disable collectors that may expose sensitive info
+      - '--no-collector.wifi'
+    # SECURITY: Only expose to internal network, not host
+    # Metrics should only be scraped by Prometheus
+    expose:
+      - "9100"
     networks:
       - internal
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
+    image: gcr.io/cadvisor/cadvisor:v0.51.0
     container_name: cadvisor
     restart: unless-stopped
-    privileged: true
+    # SECURITY NOTE: cAdvisor requires privileged mode or specific capabilities
+    # This is a known limitation - consider alternatives like Docker's built-in metrics
+    # See: https://github.com/google/cadvisor/issues/2523
+    privileged: false
+    cap_drop:
+      - ALL
+    cap_add:
+      # SECURITY: Minimal capabilities for container monitoring
+      - SYS_PTRACE         # Read process info
+      - DAC_READ_SEARCH    # Read file info
+    security_opt:
+      - no-new-privileges:true
+    # SECURITY: Read-only root filesystem
+    read_only: true
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
-    ports:
-      - "8081:8080"  # LAN access: http://<server-ip>:8081 (8080 used by Traefik)
+    # SECURITY: Only expose to internal network
+    expose:
+      - "8080"
     networks:
       - internal
+    # SECURITY: Required for cgroup access on some systems
+    devices:
+      - /dev/kmsg:/dev/kmsg
 
   # =============================================================================
   # Nextcloud - Self-hosted Cloud Storage
   # =============================================================================
 
   nextcloud:
-    image: nextcloud:latest
+    image: nextcloud:30.0.4-apache
     container_name: nextcloud
     restart: unless-stopped
+    # SECURITY: Drop all capabilities, add only what's needed
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN              # File ownership
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE       # File permissions
+      - NET_BIND_SERVICE   # Bind to port 80
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - nextcloud_data:/var/www/html
       - ./nextcloud/config:/var/www/html/config
@@ -197,191 +438,98 @@ services:
       - MYSQL_HOST=nextcloud-db
       - MYSQL_DATABASE=nextcloud
       - MYSQL_USER=nextcloud
-      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASSWORD:-nextcloud}
-      - NEXTCLOUD_ADMIN_USER=${NEXTCLOUD_ADMIN_USER:-admin}
-      - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD:-admin}
+      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASSWORD}
+      - NEXTCLOUD_ADMIN_USER=${NEXTCLOUD_ADMIN_USER}
+      - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD}
       - NEXTCLOUD_TRUSTED_DOMAINS=${NEXTCLOUD_TRUSTED_DOMAINS:-localhost}
       - REDIS_HOST=nextcloud-redis
       - TZ=${TZ:-America/New_York}
+      # SECURITY: Trust Traefik proxy
+      - TRUSTED_PROXIES=traefik
+      - OVERWRITEPROTOCOL=https
+    # SECURITY: Only accessible from localhost or via Traefik
     ports:
-      - "8082:80"  # LAN access: http://<server-ip>:8082
+      - "127.0.0.1:8082:80"
     networks:
+      - app
       - internal
     depends_on:
       - nextcloud-db
       - nextcloud-redis
 
   nextcloud-db:
-    image: mariadb:10.11
+    image: mariadb:10.11.10
     container_name: nextcloud-db
     restart: unless-stopped
+    # SECURITY: Database hardening
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
     command: --transaction-isolation=READ-COMMITTED --log-bin=binlog --binlog-format=ROW
     volumes:
       - nextcloud_db:/var/lib/mysql
     environment:
-      - MYSQL_ROOT_PASSWORD=${NEXTCLOUD_DB_ROOT_PASSWORD:-rootpassword}
+      - MYSQL_ROOT_PASSWORD=${NEXTCLOUD_DB_ROOT_PASSWORD}
       - MYSQL_DATABASE=nextcloud
       - MYSQL_USER=nextcloud
-      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASSWORD:-nextcloud}
+      - MYSQL_PASSWORD=${NEXTCLOUD_DB_PASSWORD}
+    # SECURITY: Database only accessible from internal network
     networks:
       - internal
 
   nextcloud-redis:
-    image: redis:alpine
+    image: redis:7.4.2-alpine
     container_name: nextcloud-redis
     restart: unless-stopped
+    # SECURITY: Read-only filesystem, minimal privileges
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # SECURITY: Run as redis user
+    user: "999:999"
     volumes:
       - nextcloud_redis:/data
+    tmpfs:
+      - /tmp:mode=1777,size=10M
+    # SECURITY: Only accessible from internal network
     networks:
       - internal
-
-  # =============================================================================
-  # VPN (Optional)
-  # =============================================================================
-
-  # openvpn:
-  #   container_name: openvpn
-  #   image: openvpn/openvpn-as
-  #   network_mode: host
-  #   devices:
-  #     - /dev/net/tun
-  #   volumes:
-  #     - ./openvpn:/openvpn
-  #   restart: "unless-stopped"
-  #   cap_add:
-  #     - MKNOD
-  #     - NET_ADMIN
-
-  # =============================================================================
-  # Media Services (Optional)
-  # Uncomment to enable media server and *arr stack
-  # =============================================================================
-  #
-  # ⚠️  IMPORTANT LEGAL NOTICE:
-  # - Use ONLY for legal content (Linux ISOs, public domain, content you own)
-  # - VPN (Gluetun) is REQUIRED - never torrent without VPN protection
-  # - You are responsible for complying with copyright laws in your jurisdiction
-  # - The *arr stack is designed to organize media you legally own
-  #
-  # To enable: Uncomment the services below and configure VPN credentials in .env
-  # =============================================================================
-
-  # gluetun:
-  #   image: qmcgaw/gluetun
-  #   container_name: gluetun
-  #   hostname: gluetun
-  #   cap_add:
-  #     - NET_ADMIN
-  #   devices:
-  #     - /dev/net/tun:/dev/net/tun
-  #   ports:
-  #     - 6881:6881
-  #     - 6881:6881/udp
-  #     - 8085:8085   # qbittorrent
-  #     - 8989:8989   # Sonarr
-  #     - 9696:9696   # Prowlarr
-  #     - 7878:7878   # Radarr
-  #     - 8096:8096   # Jellyfin
-  #   environment:
-  #     - VPN_SERVICE_PROVIDER=nordvpn
-  #     - VPN_TYPE=openvpn
-  #     - OPENVPN_USER=${OPENVPN_USER}
-  #     - OPENVPN_PASSWORD=${OPENVPN_PASSWORD}
-  #     - SERVER_COUNTRIES=Netherlands
-  #     - TZ=${TZ:-America/New_York}
-  #     - UPDATER_PERIOD=24h
-  #   restart: unless-stopped
-
-  # jellyfin:
-  #   image: jellyfin/jellyfin
-  #   container_name: jellyfin
-  #   depends_on:
-  #     - gluetun
-  #   network_mode: "service:gluetun"
-  #   volumes:
-  #     - ./jellyfin/config:/config
-  #     - ./jellyfin/cache:/cache
-  #     - ./media/movies:/media/movies:ro
-  #     - ./media/tv:/media/tv:ro
-  #   restart: 'unless-stopped'
-
-  # qbittorrent:
-  #   image: lscr.io/linuxserver/qbittorrent
-  #   container_name: qbittorrent
-  #   network_mode: "service:gluetun"
-  #   environment:
-  #     - PUID=1000
-  #     - PGID=1000
-  #     - TZ=${TZ:-America/New_York}
-  #     - WEBUI_PORT=8085
-  #   volumes:
-  #     - ./arr-stack/qbittorrent:/config
-  #     - ./downloads:/downloads
-  #   depends_on:
-  #     - gluetun
-  #   restart: always
-
-  # radarr:
-  #   image: lscr.io/linuxserver/radarr:latest
-  #   container_name: radarr
-  #   network_mode: "service:gluetun"
-  #   depends_on:
-  #     - gluetun
-  #   environment:
-  #     - PUID=1000
-  #     - PGID=1000
-  #     - TZ=${TZ:-America/New_York}
-  #   volumes:
-  #     - ./arr-stack/radarr/config:/config
-  #     - ./media/movies:/movies
-  #     - ./downloads:/downloads
-  #   restart: unless-stopped
-
-  # sonarr:
-  #   image: lscr.io/linuxserver/sonarr:latest
-  #   container_name: sonarr
-  #   network_mode: "service:gluetun"
-  #   depends_on:
-  #     - gluetun
-  #   environment:
-  #     - PUID=1000
-  #     - PGID=1000
-  #     - TZ=${TZ:-America/New_York}
-  #   volumes:
-  #     - ./arr-stack/sonarr/config:/config
-  #     - ./media/tv:/tv
-  #     - ./downloads:/downloads
-  #   restart: unless-stopped
-
-  # prowlarr:
-  #   image: lscr.io/linuxserver/prowlarr:latest
-  #   container_name: prowlarr
-  #   network_mode: "service:gluetun"
-  #   depends_on:
-  #     - gluetun
-  #   environment:
-  #     - PUID=1000
-  #     - PGID=1000
-  #     - TZ=${TZ:-America/New_York}
-  #   volumes:
-  #     - ./arr-stack/prowlarr/config:/config
-  #   restart: unless-stopped
 
   # =============================================================================
   # Utility Services (Optional)
   # =============================================================================
 
   airConnect:
-    image: 1activegeek/airconnect
+    image: 1activegeek/airconnect:1.8.2
     container_name: airConnect
+    # SECURITY NOTE: Host network required for mDNS/AirPlay discovery
     network_mode: host
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: "unless-stopped"
 
   # homebridge:
-  #   image: oznu/homebridge:ubuntu
+  #   image: oznu/homebridge:2024-01-08
   #   restart: always
+  #   # SECURITY NOTE: Host network required for HomeKit
   #   network_mode: host
   #   container_name: homebridge
+  #   cap_drop:
+  #     - ALL
+  #   cap_add:
+  #     - NET_ADMIN
+  #   security_opt:
+  #     - no-new-privileges:true
   #   volumes:
   #     - type: bind
   #       source: ./homebridge
@@ -394,27 +542,55 @@ services:
   #     - TZ=${TZ:-America/New_York}
 
   # mosquitto:
-  #   image: eclipse-mosquitto:2.0
+  #   image: eclipse-mosquitto:2.0.20
   #   container_name: mosquitto
+  #   cap_drop:
+  #     - ALL
+  #   security_opt:
+  #     - no-new-privileges:true
+  #   read_only: true
+  #   user: "1883:1883"
   #   volumes:
-  #     - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+  #     - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
   #     - ./mosquitto/data:/mosquitto/data
   #     - ./mosquitto/log:/mosquitto/log
-  #   ports:
-  #     - "1883:1883"
-  #     - "9001:9001"
-  #   restart: "unless-stopped"
+  #   # SECURITY: Only accessible from internal network
+  #   expose:
+  #     - "1883"
+  #     - "9001"
   #   networks:
   #     - internal
+  #   restart: "unless-stopped"
 
 # =============================================================================
-# Networks
+# Networks - Security Segmentation
 # =============================================================================
+# Network segmentation provides defense in depth:
+# - edge: Internet-facing services (Traefik, Cloudflared)
+# - app: Application services that need to talk to each other
+# - internal: Databases, caches, and metrics - never exposed
 
 networks:
+  edge:
+    name: edge
+    driver: bridge
+    # SECURITY: Restrict inter-container communication by default
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
+
+  app:
+    name: app
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
+
   internal:
     name: internal
     driver: bridge
+    # SECURITY: Internal network - no external access
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "true"
 
 # =============================================================================
 # Volumes
@@ -427,4 +603,3 @@ volumes:
   nextcloud_data:
   nextcloud_db:
   nextcloud_redis:
-

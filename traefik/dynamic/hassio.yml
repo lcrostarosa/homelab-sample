@@ -1,9 +1,17 @@
+# =============================================================================
 # Dynamic Configuration - Home Assistant routing
-# Routes traffic to Home Assistant via Cloudflare Tunnel
+# =============================================================================
+# Routes traffic to Home Assistant via Cloudflare Tunnel.
+#
+# SECURITY NOTES:
+# - Home Assistant has its own authentication system
+# - Cloudflare Access can provide additional zero-trust layer
+# - X-Forwarded-Proto header ensures HA knows traffic is HTTPS
+# =============================================================================
 
 http:
   routers:
-    # Home Assistant - catch all HTTP traffic
+    # Home Assistant - catch all HTTP traffic (lowest priority)
     hassio:
       rule: "PathPrefix(`/`)"
       service: hassio
@@ -11,6 +19,8 @@ http:
         - web
       middlewares:
         - hassio-headers
+        - rate-limit@file
+      # SECURITY: Low priority - other services take precedence
       priority: 1
 
   services:
@@ -27,11 +37,13 @@ http:
     # Headers required for Home Assistant behind Cloudflare Tunnel
     hassio-headers:
       headers:
-        # Forward the original protocol (HTTPS from Cloudflare)
+        # SECURITY: Forward the original protocol (HTTPS from Cloudflare)
         customRequestHeaders:
           X-Forwarded-Proto: "https"
-        # Security headers
+        # SECURITY: Strict Transport Security
         stsSeconds: 31536000
         stsIncludeSubdomains: true
         forceSTSHeader: true
-
+        # SECURITY: Hide server info
+        customResponseHeaders:
+          Server: ""

@@ -1,13 +1,21 @@
 # =============================================================================
 # Environment and Secrets
 # =============================================================================
+# SECURITY: These files contain sensitive credentials - NEVER commit them!
 .env
+.env.*
+!.env.example
 ansible/vars.yml
 terraform/terraform.tfvars
 terraform/*.tfstate
 terraform/*.tfstate.backup
 terraform/.terraform/
 terraform/.terraform.lock.hcl
+
+# SECURITY: Backup files that may contain secrets
+*.bak
+*~
+.*.swp
 
 # =============================================================================
 # SSL/TLS Certificates
@@ -81,12 +89,6 @@ homebridge/node_modules/
 .DS_Store
 Thumbs.db
 
-# =============================================================================
-# Media Downloads (if using *arr stack)
-# =============================================================================
-arr-stack/*/downloads/
-downloads/
-media/
 
 # =============================================================================
 # Temporary Files

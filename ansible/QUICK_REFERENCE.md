@@ -133,3 +133,16 @@ docker compose restart hassio
 docker compose down && docker compose up -d
 ```
 
+## Bluetooth Setup
+
+```bash
+# Setup Bluetooth (BlueZ) for Home Assistant
+# Required if you see: "DBus service not found" error
+ansible-playbook setup_bluetooth.yml -i inventory.ini
+
+# Then restart Home Assistant container
+docker restart hassio
+```
+
+This installs BlueZ, enables the bluetooth service, and verifies D-Bus is accessible.
+

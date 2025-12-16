@@ -1,6 +1,13 @@
+# =============================================================================
 # Dynamic Configuration - AdGuard Home routing
-# Routes traffic to AdGuard Home web UI via Cloudflare Tunnel
-# Note: DNS (port 53) cannot be tunneled - this is for the web UI only
+# =============================================================================
+#
+# SECURITY NOTES:
+# - This routes ONLY the web UI - DNS (port 53) is NOT tunneled
+# - AdGuard has built-in authentication
+# - Consider restricting to private networks for admin access
+# - DNS should remain local-only for security and latency
+# =============================================================================
 
 http:
   routers:
@@ -10,6 +17,8 @@ http:
       entrypoints:
         - web
       middlewares:
+        # SECURITY: Apply external security middlewares
+        - external-secure@file
         - adguard-headers
       priority: 10
 
@@ -17,7 +26,7 @@ http:
     adguard:
       loadBalancer:
         servers:
-          # AdGuard runs in host network mode, so use host.docker.internal
+          # AdGuard runs in host network mode
           - url: "http://host.docker.internal:3000"
         passHostHeader: true
 
@@ -29,4 +38,6 @@ http:
         stsSeconds: 31536000
         stsIncludeSubdomains: true
         forceSTSHeader: true
-
+        # SECURITY: Hide server info
+        customResponseHeaders:
+          Server: ""

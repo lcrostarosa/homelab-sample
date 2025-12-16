@@ -1,0 +1,181 @@
+---
+# SETUP BLUETOOTH FOR HOME ASSISTANT
+#
+# Usage: ansible-playbook setup_bluetooth.yml -i inventory.ini
+#
+# This playbook installs and configures Bluetooth (BlueZ) on the host system
+# Required for Home Assistant Bluetooth integration via D-Bus
+#
+# Error this fixes:
+#   "DBus service not found; docker config may be missing `-v /run/dbus:/run/dbus:ro`"
+#
+
+- name: SETUP BLUETOOTH FOR HOME ASSISTANT
+  hosts: all
+  vars_files:
+    - vars.yml
+  become: yes
+  handlers:
+    - name: Restart bluetooth
+      systemd:
+        name: bluetooth
+        state: restarted
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+
+  tasks:
+    - name: Install Bluetooth packages (BlueZ)
+      apt:
+        name:
+          - bluetooth
+          - bluez
+          - bluez-tools
+          - rfkill
+          - dbus
+        state: present
+        update_cache: yes
+
+    - name: Ensure D-Bus service is enabled and running
+      systemd:
+        name: dbus
+        enabled: yes
+        state: started
+
+    - name: Ensure Bluetooth service is enabled and running
+      systemd:
+        name: bluetooth
+        enabled: yes
+        state: started
+
+    - name: Check if Bluetooth is blocked by rfkill
+      shell: rfkill list bluetooth
+      register: rfkill_status
+      changed_when: false
+      ignore_errors: yes
+
+    - name: Display rfkill status
+      debug:
+        msg: "{{ rfkill_status.stdout_lines }}"
+
+    - name: Unblock Bluetooth if blocked
+      command: rfkill unblock bluetooth
+      when: "'Soft blocked: yes' in rfkill_status.stdout or 'Hard blocked: yes' in rfkill_status.stdout"
+      ignore_errors: yes
+
+    - name: Add ubuntu user to bluetooth group
+      user:
+        name: ubuntu
+        groups: bluetooth
+        append: yes
+
+    - name: Add dockeruser to bluetooth group (if exists)
+      user:
+        name: dockeruser
+        groups: bluetooth
+        append: yes
+      ignore_errors: yes
+
+    - name: Check Bluetooth adapter status
+      shell: hciconfig -a
+      register: hci_status
+      changed_when: false
+      ignore_errors: yes
+
+    - name: Display Bluetooth adapter information
+      debug:
+        msg: "{{ hci_status.stdout_lines }}"
+
+    - name: Bring up Bluetooth adapter if down
+      shell: |
+        for hci in /sys/class/bluetooth/hci*; do
+          if [ -d "$hci" ]; then
+            hciname=$(basename "$hci")
+            hciconfig $hciname up || true
+            echo "Brought up $hciname"
+          fi
+        done
+      register: hci_up_result
+      changed_when: "'Brought up' in hci_up_result.stdout"
+      ignore_errors: yes
+
+    - name: Check D-Bus Bluetooth service status
+      shell: |
+        busctl list | grep -i bluetooth || echo "No bluetooth services found on D-Bus"
+      register: dbus_bluetooth
+      changed_when: false
+      ignore_errors: yes
+
+    - name: Display D-Bus Bluetooth services
+      debug:
+        msg: "{{ dbus_bluetooth.stdout_lines }}"
+
+    - name: Verify /run/dbus exists and is accessible
+      stat:
+        path: /run/dbus
+      register: dbus_socket
+
+    - name: Display /run/dbus status
+      debug:
+        msg: "/run/dbus exists: {{ dbus_socket.stat.exists }}, is directory: {{ dbus_socket.stat.isdir | default(false) }}"
+
+    - name: List Bluetooth devices via bluetoothctl
+      shell: |
+        echo "list" | bluetoothctl 2>/dev/null | head -20 || echo "bluetoothctl not available"
+      register: btctl_list
+      changed_when: false
+      ignore_errors: yes
+
+    - name: Display bluetoothctl output
+      debug:
+        msg: "{{ btctl_list.stdout_lines }}"
+
+    - name: Display setup completion message
+      debug:
+        msg: |
+          ========================================
+          BLUETOOTH SETUP COMPLETE
+          ========================================
+          
+          Bluetooth adapter status shown above.
+          
+          Your docker-compose.yaml should have:
+          
+          hassio:
+            network_mode: "host"
+            volumes:
+              - /run/dbus:/run/dbus:ro
+            # Optional but recommended for full BT access:
+            cap_add:
+              - NET_ADMIN
+              - NET_RAW
+          
+          ========================================
+          TROUBLESHOOTING:
+          ========================================
+          
+          If Bluetooth still doesn't work:
+          
+          1. Restart the bluetooth service:
+             sudo systemctl restart bluetooth
+          
+          2. Check adapter is detected:
+             hciconfig -a
+          
+          3. Verify D-Bus is running:
+             systemctl status dbus
+          
+          4. Restart Home Assistant container:
+             docker restart hassio
+          
+          5. Check Home Assistant logs:
+             docker logs hassio 2>&1 | grep -i bluetooth
+          
+          ========================================
+          Next steps:
+          1. Deploy changes: ansible-playbook 00_main.yml -i inventory.ini --tags deploy
+          2. Or manually: docker restart hassio
+          3. Configure Bluetooth in Home Assistant Settings > Devices
+          ========================================
+

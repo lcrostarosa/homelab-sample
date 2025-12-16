@@ -1,6 +1,19 @@
+# =============================================================================
 # Dynamic Configuration - Prometheus routing
-# Routes traffic to Prometheus via Cloudflare Tunnel
-# WARNING: Prometheus has no authentication by default - consider adding basic auth
+# =============================================================================
+#
+# ⚠️  SECURITY WARNING: Prometheus has NO built-in authentication!
+#
+# DO NOT expose Prometheus publicly without:
+# 1. Basic authentication (configured below)
+# 2. Cloudflare Access (zero-trust authentication)
+# 3. Both (recommended defense-in-depth)
+#
+# This configuration:
+# - Restricts access to private networks only (private-only middleware)
+# - Requires basic authentication (prometheus-auth middleware)
+# - Applies rate limiting to prevent brute force
+# =============================================================================
 
 http:
   routers:
@@ -10,9 +23,11 @@ http:
       entrypoints:
         - web
       middlewares:
+        # SECURITY: Apply all security middlewares
+        - prometheus-auth
+        - private-only@file
         - prometheus-headers
-        # Uncomment to add basic auth (recommended for external access)
-        # - prometheus-auth
+        - rate-limit-auth@file
       priority: 10
 
   services:
@@ -30,11 +45,24 @@ http:
         stsSeconds: 31536000
         stsIncludeSubdomains: true
         forceSTSHeader: true
+        # SECURITY: Hide server info
+        customResponseHeaders:
+          Server: ""
 
-    # Basic auth for Prometheus (uncomment router middleware to enable)
-    # Generate password: htpasswd -nb admin yourpassword
-    # prometheus-auth:
-    #   basicAuth:
-    #     users:
-    #       - "admin:$apr1$..."  # Replace with htpasswd output
-
+    # =========================================================================
+    # REQUIRED: Basic Authentication for Prometheus
+    # =========================================================================
+    # Generate password hash with: htpasswd -nb admin yourpassword
+    # Replace the example hash below with your generated hash
+    #
+    # SECURITY: DO NOT use the example password in production!
+    #
+    prometheus-auth:
+      basicAuth:
+        users:
+          # Example user (username: admin, password: changeme)
+          # ⚠️  CHANGE THIS before exposing externally!
+          # Generate new hash: htpasswd -nb admin your_secure_password
+          - "admin:$apr1$H6uskkkW$IgXLP6ewTrSuBkTrqE8wj/"
+        removeHeader: true
+        realm: "Prometheus - Authentication Required"

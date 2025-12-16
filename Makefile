@@ -79,6 +79,11 @@ mounts: ## Mount points only
 hassio: ## Home Assistant config deployment only
 	cd $(ANSIBLE_DIR) && ansible-playbook $(PLAYBOOK) -i $(INVENTORY) --tags hassio
 
+# Bluetooth Setup
+.PHONY: bluetooth
+bluetooth: ## Setup Bluetooth (BlueZ) for Home Assistant
+	cd $(ANSIBLE_DIR) && ansible-playbook setup_bluetooth.yml -i $(INVENTORY)
+
 # =============================================================================
 # Ansible - Testing & Validation
 # =============================================================================
@@ -94,6 +99,7 @@ check-initial: ## Dry run - show what would change (initial setup)
 .PHONY: syntax
 syntax: ## Check playbook syntax
 	cd $(ANSIBLE_DIR) && ansible-playbook --syntax-check $(PLAYBOOK)
+	cd $(ANSIBLE_DIR) && ansible-playbook --syntax-check setup_bluetooth.yml
 
 .PHONY: ping
 ping: ## Test SSH connectivity to server
