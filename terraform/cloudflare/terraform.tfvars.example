@@ -1,0 +1,99 @@
+# =============================================================================
+# Cloudflare Terraform Variables
+# =============================================================================
+# Copy this file to terraform.tfvars and fill in your values
+# NEVER commit terraform.tfvars to version control!
+#
+# Alternatively, use environment variables:
+#   export TF_VAR_cloudflare_api_token="your-token"
+
+# =============================================================================
+# Cloudflare Authentication
+# =============================================================================
+# Create API token at: https://dash.cloudflare.com/profile/api-tokens
+# Required permissions:
+#   - Zone:DNS:Edit
+#   - Account:Cloudflare Tunnel:Edit
+#   - Account:Access: Apps and Policies:Edit (optional, for Zero Trust)
+
+cloudflare_api_token = "your-api-token-here"
+
+# Found in: Cloudflare Dashboard → Account Home (URL or sidebar)
+cloudflare_account_id = "your-account-id-here"
+
+# Found in: Cloudflare Dashboard → Your Domain → Overview (right sidebar)
+cloudflare_zone_id = "your-zone-id-here"
+
+# =============================================================================
+# Domain Configuration
+# =============================================================================
+
+domain = "example.com"
+
+# =============================================================================
+# Tunnel Configuration
+# =============================================================================
+
+tunnel_name = "homelab-tunnel"
+
+# Optional: Provide your own tunnel secret (base64-encoded, 32+ bytes)
+# If left empty, Terraform will generate one
+# tunnel_secret = ""
+
+# =============================================================================
+# Services to Expose
+# =============================================================================
+# Each service gets a subdomain and routes through Traefik
+
+services = {
+  hassio = {
+    subdomain   = "hassio"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+  
+  grafana = {
+    subdomain   = "grafana"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+  
+  nextcloud = {
+    subdomain   = "nextcloud"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+  
+  paperless = {
+    subdomain   = "paperless"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+  
+  photos = {
+    subdomain   = "photos"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+  
+  vault = {
+    subdomain   = "vault"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+  
+  status = {
+    subdomain   = "status"
+    service_url = "http://traefik:80"
+    enabled     = true
+  }
+}
+
+# Additional services can be added without modifying the default map
+additional_services = {
+  # my-service = {
+  #   subdomain   = "myservice"
+  #   service_url = "http://traefik:80"
+  #   enabled     = true
+  # }
+}
