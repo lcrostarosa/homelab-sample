@@ -1,0 +1,131 @@
+# =============================================================================
+# Traefik Middleware Definitions
+# =============================================================================
+
+http:
+  middlewares:
+    # =========================================================================
+    # Security Headers
+    # =========================================================================
+    secure-headers:
+      headers:
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsIncludeSubdomains: true
+        stsPreload: true
+        stsSeconds: 31536000
+        customFrameOptionsValue: "SAMEORIGIN"
+        customResponseHeaders:
+          X-Robots-Tag: "noindex,nofollow,nosnippet,noarchive,notranslate,noimageindex"
+          server: ""
+          X-Powered-By: ""
+
+    # =========================================================================
+    # Rate Limiting
+    # =========================================================================
+    rate-limit:
+      rateLimit:
+        average: 100
+        burst: 50
+        period: 1s
+
+    rate-limit-strict:
+      rateLimit:
+        average: 10
+        burst: 20
+        period: 1s
+
+    # =========================================================================
+    # IP Whitelisting
+    # =========================================================================
+    local-only:
+      ipAllowList:
+        sourceRange:
+          - "127.0.0.1/32"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          - "192.168.0.0/16"
+
+    cloudflare-only:
+      ipAllowList:
+        sourceRange:
+          # Cloudflare IPv4 ranges
+          - "173.245.48.0/20"
+          - "103.21.244.0/22"
+          - "103.22.200.0/22"
+          - "103.31.4.0/22"
+          - "141.101.64.0/18"
+          - "108.162.192.0/18"
+          - "190.93.240.0/20"
+          - "188.114.96.0/20"
+          - "197.234.240.0/22"
+          - "198.41.128.0/17"
+          - "162.158.0.0/15"
+          - "104.16.0.0/13"
+          - "104.24.0.0/14"
+          - "172.64.0.0/13"
+          - "131.0.72.0/22"
+
+    # =========================================================================
+    # Compression
+    # =========================================================================
+    compress:
+      compress: {}
+
+    # =========================================================================
+    # Redirect Schemes
+    # =========================================================================
+    redirect-to-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+
+    # =========================================================================
+    # Strip Prefixes
+    # =========================================================================
+    strip-api-prefix:
+      stripPrefix:
+        prefixes:
+          - "/api"
+
+    # =========================================================================
+    # Basic Auth (example - generate your own hash)
+    # =========================================================================
+    # Generate with: echo $(htpasswd -nb admin password) | sed -e s/\\$/\\$\\$/g
+    basic-auth:
+      basicAuth:
+        users:
+          - "admin:$$apr1$$H6uskkkW$$IgXLP6ewTrSuBkTrqE8wj/"
+
+    # =========================================================================
+    # Middleware Chains
+    # =========================================================================
+    default-chain:
+      chain:
+        middlewares:
+          - secure-headers
+          - rate-limit
+          - compress
+
+    auth-chain:
+      chain:
+        middlewares:
+          - secure-headers
+          - rate-limit-strict
+          - basic-auth
+
+    public-chain:
+      chain:
+        middlewares:
+          - secure-headers
+          - rate-limit
+          - compress
+          - cloudflare-only
+
+    admin-chain:
+      chain:
+        middlewares:
+          - secure-headers
+          - rate-limit-strict
+          - local-only

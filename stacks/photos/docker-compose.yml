@@ -1,0 +1,151 @@
+# =============================================================================
+# Photos Stack - Immich
+# =============================================================================
+# Self-hosted Google Photos alternative with:
+# - Automatic backup from mobile devices
+# - AI-powered search and face recognition
+# - Smart albums and memories
+# - RAW photo support
+#
+# GPU is optional but recommended for faster ML processing.
+# See docs/GPU-SETUP.md for configuration details.
+# =============================================================================
+
+services:
+  # ===========================================================================
+  # Immich Server
+  # ===========================================================================
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:v1.124.2
+    container_name: immich-server
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ${UPLOAD_LOCATION:?UPLOAD_LOCATION is required}:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - DB_HOSTNAME=postgres
+      - DB_USERNAME=immich
+      - DB_PASSWORD=${IMMICH_DB_PASSWORD:?IMMICH_DB_PASSWORD is required}
+      - DB_DATABASE_NAME=immich
+      - REDIS_HOSTNAME=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - TZ=${TIMEZONE:-America/Denver}
+      - IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+    ports:
+      - "127.0.0.1:2283:2283"
+    networks:
+      - traefik-net
+      - persistence-net
+      - immich-net
+    depends_on:
+      - immich-machine-learning
+    healthcheck:
+      test: ["CMD", "node", "/usr/src/app/dist/healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.immich.rule=Host(`photos.${DOMAIN}`)"
+      - "traefik.http.routers.immich.entrypoints=websecure"
+      - "traefik.http.routers.immich.tls=true"
+      - "traefik.http.services.immich.loadbalancer.server.port=2283"
+
+  # ===========================================================================
+  # Immich Machine Learning - CPU Profile
+  # ===========================================================================
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v1.124.2
+    container_name: immich-machine-learning
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - immich_model_cache:/cache
+    environment:
+      - TZ=${TIMEZONE:-America/Denver}
+    networks:
+      - immich-net
+    expose:
+      - "3003"
+    profiles:
+      - ""  # Default profile (CPU)
+      - cpu
+
+  # ===========================================================================
+  # Immich Machine Learning - NVIDIA GPU Profile
+  # ===========================================================================
+  immich-machine-learning-gpu:
+    image: ghcr.io/immich-app/immich-machine-learning:v1.124.2-cuda
+    container_name: immich-machine-learning
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - immich_model_cache:/cache
+    environment:
+      - TZ=${TIMEZONE:-America/Denver}
+    networks:
+      - immich-net
+    expose:
+      - "3003"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    profiles:
+      - gpu-nvidia
+
+  # ===========================================================================
+  # Immich Machine Learning - Intel QuickSync (OpenVINO) Profile
+  # ===========================================================================
+  immich-machine-learning-intel:
+    image: ghcr.io/immich-app/immich-machine-learning:v1.124.2-openvino
+    container_name: immich-machine-learning
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - immich_model_cache:/cache
+    environment:
+      - TZ=${TIMEZONE:-America/Denver}
+    networks:
+      - immich-net
+    expose:
+      - "3003"
+    devices:
+      - /dev/dri:/dev/dri  # Intel GPU passthrough
+    profiles:
+      - gpu-intel
+
+networks:
+  immich-net:
+    name: immich-net
+    driver: bridge
+  traefik-net:
+    external: true
+  persistence-net:
+    external: true
+
+volumes:
+  immich_model_cache:
+    name: immich_model_cache

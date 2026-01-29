@@ -1,0 +1,175 @@
+# =============================================================================
+# Productivity Stack - Document Management
+# =============================================================================
+# Document management and cloud storage:
+# - Paperless-ngx: Document management with OCR
+# - Gotenberg: PDF generation
+# - Tika: Document text extraction
+# - Nextcloud: Self-hosted cloud storage
+# =============================================================================
+
+services:
+  # ===========================================================================
+  # Paperless-ngx - Document Management
+  # ===========================================================================
+  paperless:
+    image: ghcr.io/paperless-ngx/paperless-ngx:2.14.7
+    container_name: paperless
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - paperless_data:/usr/src/paperless/data
+      - ${PAPERLESS_MEDIA_ROOT:-./media}:/usr/src/paperless/media
+      - ${PAPERLESS_EXPORT:-./export}:/usr/src/paperless/export
+      - ${PAPERLESS_CONSUME:-./consume}:/usr/src/paperless/consume
+    environment:
+      - PAPERLESS_URL=https://paperless.${DOMAIN}
+      - PAPERLESS_SECRET_KEY=${PAPERLESS_SECRET_KEY:?PAPERLESS_SECRET_KEY is required}
+      - PAPERLESS_TIME_ZONE=${TIMEZONE:-America/Denver}
+      - PAPERLESS_OCR_LANGUAGE=eng
+      - PAPERLESS_ADMIN_USER=${PAPERLESS_ADMIN_USER:-admin}
+      - PAPERLESS_ADMIN_PASSWORD=${PAPERLESS_ADMIN_PASSWORD:?PAPERLESS_ADMIN_PASSWORD is required}
+      # Database
+      - PAPERLESS_DBENGINE=postgresql
+      - PAPERLESS_DBHOST=postgres
+      - PAPERLESS_DBNAME=paperless
+      - PAPERLESS_DBUSER=paperless
+      - PAPERLESS_DBPASS=${PAPERLESS_DB_PASSWORD:?PAPERLESS_DB_PASSWORD is required}
+      # Redis
+      - PAPERLESS_REDIS=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379
+      # Tika & Gotenberg
+      - PAPERLESS_TIKA_ENABLED=1
+      - PAPERLESS_TIKA_ENDPOINT=http://tika:9998
+      - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://gotenberg:3000
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - traefik-net
+      - persistence-net
+      - productivity-net
+    depends_on:
+      - gotenberg
+      - tika
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.paperless.rule=Host(`paperless.${DOMAIN}`)"
+      - "traefik.http.routers.paperless.entrypoints=websecure"
+      - "traefik.http.routers.paperless.tls=true"
+      - "traefik.http.services.paperless.loadbalancer.server.port=8000"
+
+  # ===========================================================================
+  # Gotenberg - PDF Generation
+  # ===========================================================================
+  gotenberg:
+    image: gotenberg/gotenberg:8.17
+    container_name: gotenberg
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=file:///tmp/.*"
+    networks:
+      - productivity-net
+    expose:
+      - "3000"
+
+  # ===========================================================================
+  # Tika - Document Text Extraction
+  # ===========================================================================
+  tika:
+    image: apache/tika:3.0.0.0
+    container_name: tika
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - productivity-net
+    expose:
+      - "9998"
+
+  # ===========================================================================
+  # Nextcloud - Cloud Storage
+  # ===========================================================================
+  nextcloud:
+    image: nextcloud:30.0.4-apache
+    container_name: nextcloud
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - nextcloud_data:/var/www/html
+      - ${NEXTCLOUD_DATA_DIR:-./nextcloud-data}:/var/www/html/data
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=nextcloud
+      - POSTGRES_USER=nextcloud
+      - POSTGRES_PASSWORD=${NEXTCLOUD_DB_PASSWORD:?NEXTCLOUD_DB_PASSWORD is required}
+      - REDIS_HOST=redis
+      - REDIS_HOST_PASSWORD=${REDIS_PASSWORD}
+      - NEXTCLOUD_ADMIN_USER=${NEXTCLOUD_ADMIN_USER:-admin}
+      - NEXTCLOUD_ADMIN_PASSWORD=${NEXTCLOUD_ADMIN_PASSWORD:?NEXTCLOUD_ADMIN_PASSWORD is required}
+      - NEXTCLOUD_TRUSTED_DOMAINS=nextcloud.${DOMAIN}
+      - TRUSTED_PROXIES=traefik
+      - OVERWRITEPROTOCOL=https
+      - OVERWRITEHOST=nextcloud.${DOMAIN}
+      - TZ=${TIMEZONE:-America/Denver}
+    ports:
+      - "127.0.0.1:8082:80"
+    networks:
+      - traefik-net
+      - persistence-net
+      - productivity-net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.nextcloud.rule=Host(`nextcloud.${DOMAIN}`)"
+      - "traefik.http.routers.nextcloud.entrypoints=websecure"
+      - "traefik.http.routers.nextcloud.tls=true"
+      - "traefik.http.services.nextcloud.loadbalancer.server.port=80"
+      # CalDAV/CardDAV redirects
+      - "traefik.http.routers.nextcloud.middlewares=nextcloud-dav@docker"
+      - "traefik.http.middlewares.nextcloud-dav.redirectregex.regex=^https://(.*)/.well-known/(card|cal)dav"
+      - "traefik.http.middlewares.nextcloud-dav.redirectregex.replacement=https://$$1/remote.php/dav/"
+      - "traefik.http.middlewares.nextcloud-dav.redirectregex.permanent=true"
+
+networks:
+  productivity-net:
+    name: productivity-net
+    driver: bridge
+  traefik-net:
+    external: true
+  persistence-net:
+    external: true
+
+volumes:
+  paperless_data:
+    name: paperless_data
+  nextcloud_data:
+    name: nextcloud_data

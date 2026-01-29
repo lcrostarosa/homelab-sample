@@ -1,0 +1,108 @@
+# =============================================================================
+# UniFi Terraform Variables
+# =============================================================================
+# ⚠️ EXPERIMENTAL MODULE - Read README.md before using!
+#
+# Copy this file to terraform.tfvars and fill in your values
+# NEVER commit terraform.tfvars to version control!
+
+# =============================================================================
+# UniFi Controller Connection
+# =============================================================================
+
+# UniFi controller URL (include port, typically 8443)
+unifi_api_url = "https://192.168.1.1:8443"
+
+# Local admin account (NOT Ubiquiti SSO account)
+unifi_username = "admin"
+unifi_password = "your-password-here"
+
+# Allow self-signed certificates (common for self-hosted controllers)
+unifi_allow_insecure = true
+
+# Site name (usually "default" unless you have multiple sites)
+unifi_site = "default"
+
+# =============================================================================
+# VLAN Configuration
+# =============================================================================
+# Customize VLANs for your network
+# Subnet value is the third octet (assumes 192.168.X.0/24)
+
+vlans = {
+  default = {
+    id      = 1
+    name    = "Default"
+    purpose = "corporate"
+    subnet  = "1"
+    dhcp_start = 100
+    dhcp_stop  = 254
+  }
+  
+  iot = {
+    id      = 10
+    name    = "IoT"
+    purpose = "corporate"
+    subnet  = "10"
+    dhcp_start = 100
+    dhcp_stop  = 254
+  }
+  
+  guest = {
+    id      = 20
+    name    = "Guest"
+    purpose = "guest"  # Enables guest portal features
+    subnet  = "20"
+    dhcp_start = 100
+    dhcp_stop  = 254
+  }
+  
+  servers = {
+    id      = 30
+    name    = "Servers"
+    purpose = "corporate"
+    subnet  = "30"
+    dhcp_start = 100
+    dhcp_stop  = 254
+  }
+  
+  secure = {
+    id      = 40
+    name    = "Secure"
+    purpose = "corporate"
+    subnet  = "40"
+    dhcp_start = 100
+    dhcp_stop  = 254
+  }
+}
+
+# =============================================================================
+# WiFi Configuration
+# =============================================================================
+# ⚠️ CHANGE ALL PASSPHRASES before applying!
+
+wifi_networks = {
+  main = {
+    ssid         = "MyHomeNetwork"
+    passphrase   = "CHANGE_ME_SECURE_PASSPHRASE"
+    vlan_id      = 1
+    wpa3_support = true
+    hide_ssid    = false
+  }
+  
+  iot = {
+    ssid         = "MyHome-IoT"
+    passphrase   = "CHANGE_ME_IOT_PASSPHRASE"
+    vlan_id      = 10
+    wpa3_support = false  # Many IoT devices don't support WPA3
+    hide_ssid    = true   # Hide from casual discovery
+  }
+  
+  guest = {
+    ssid         = "MyHome-Guest"
+    passphrase   = "CHANGE_ME_GUEST_PASSPHRASE"
+    vlan_id      = 20
+    wpa3_support = true
+    hide_ssid    = false
+  }
+}

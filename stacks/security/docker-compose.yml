@@ -1,0 +1,98 @@
+# =============================================================================
+# Security Stack - Password Management
+# =============================================================================
+# Self-hosted password management:
+# - Vaultwarden: Bitwarden-compatible password manager
+#
+# Supports both SQLite (simple) and PostgreSQL (shared) backends.
+# =============================================================================
+
+services:
+  # ===========================================================================
+  # Vaultwarden - Password Manager
+  # ===========================================================================
+  vaultwarden:
+    image: vaultwarden/server:1.32.7
+    container_name: vaultwarden
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - vaultwarden_data:/data
+    environment:
+      # Domain and URL
+      - DOMAIN=https://vault.${DOMAIN}
+      
+      # Admin panel (optional - comment out to disable)
+      # Generate token with: openssl rand -base64 48
+      - ADMIN_TOKEN=${VAULTWARDEN_ADMIN_TOKEN:-}
+      
+      # Signup settings
+      - SIGNUPS_ALLOWED=${VAULTWARDEN_SIGNUPS_ALLOWED:-false}
+      - SIGNUPS_VERIFY=${VAULTWARDEN_SIGNUPS_VERIFY:-true}
+      - INVITATIONS_ALLOWED=${VAULTWARDEN_INVITATIONS_ALLOWED:-true}
+      
+      # Email (optional but recommended)
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURITY=${SMTP_SECURITY:-starttls}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      
+      # Database (SQLite by default, or PostgreSQL)
+      # For SQLite (default):
+      # - DATABASE_URL=/data/db.sqlite3
+      # For PostgreSQL (shared with persistence stack):
+      - DATABASE_URL=postgresql://vaultwarden:${VAULTWARDEN_DB_PASSWORD:-}@postgres:5432/vaultwarden
+      
+      # Security settings
+      - WEBSOCKET_ENABLED=true
+      - ROCKET_LIMITS={json=10485760}
+      - ROCKET_WORKERS=4
+      - IP_HEADER=X-Forwarded-For
+      
+      # Logging
+      - LOG_LEVEL=info
+      - EXTENDED_LOGGING=true
+      
+      - TZ=${TIMEZONE:-America/Denver}
+    ports:
+      - "127.0.0.1:8081:80"
+    networks:
+      - traefik-net
+      - persistence-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/alive"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    labels:
+      - "traefik.enable=true"
+      # Main web interface
+      - "traefik.http.routers.vaultwarden.rule=Host(`vault.${DOMAIN}`)"
+      - "traefik.http.routers.vaultwarden.entrypoints=websecure"
+      - "traefik.http.routers.vaultwarden.tls=true"
+      - "traefik.http.services.vaultwarden.loadbalancer.server.port=80"
+      # WebSocket for live sync
+      - "traefik.http.routers.vaultwarden-ws.rule=Host(`vault.${DOMAIN}`) && Path(`/notifications/hub`)"
+      - "traefik.http.routers.vaultwarden-ws.entrypoints=websecure"
+      - "traefik.http.routers.vaultwarden-ws.tls=true"
+      - "traefik.http.routers.vaultwarden-ws.service=vaultwarden-ws"
+      - "traefik.http.services.vaultwarden-ws.loadbalancer.server.port=3012"
+
+networks:
+  traefik-net:
+    external: true
+  persistence-net:
+    external: true
+
+volumes:
+  vaultwarden_data:
+    name: vaultwarden_data
